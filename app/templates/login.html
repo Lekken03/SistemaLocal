@@ -83,13 +83,38 @@
       </div>
     </div>
 
-    <div class="text-center pt-2">
+    <div class="text-center pt-2 space-y-2.5">
       <span class="text-[11px] font-semibold text-slate-400 flex items-center justify-center space-x-1.5">
         <i class="fas fa-desktop text-indigo-500"></i>
         <span>ERP & Punto de Venta Local Autónomo</span>
       </span>
+      <button
+        id="btn-reconfigure-mode"
+        type="button"
+        onclick="reconfigureAppMode()"
+        class="hidden mx-auto inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold text-slate-600 hover:text-indigo-700 bg-slate-100 hover:bg-indigo-50 border border-slate-200 transition cursor-pointer"
+      >
+        <i class="fas fa-network-wired text-indigo-500"></i>
+        <span>Cambiar Modo de Red (Equipo Único / Servidor / Terminal)</span>
+      </button>
     </div>
 
   </div>
 </div>
+
+<script>
+  function showReconfigureIfDesktop() {
+    if (window.pywebview && window.pywebview.api && window.pywebview.api.reconfigure) {
+      const btn = document.getElementById('btn-reconfigure-mode');
+      if (btn) btn.classList.remove('hidden');
+    }
+  }
+  function reconfigureAppMode() {
+    if (window.pywebview && window.pywebview.api && window.pywebview.api.reconfigure) {
+      window.pywebview.api.reconfigure();
+    }
+  }
+  window.addEventListener('pywebviewready', showReconfigureIfDesktop);
+  window.addEventListener('DOMContentLoaded', showReconfigureIfDesktop);
+</script>
 {% endblock %}

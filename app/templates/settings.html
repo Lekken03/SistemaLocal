@@ -343,7 +343,6 @@
         {% endif %}
       </div>
       {% endif %}
-
     </section>
 
     <!-- ============================================================== -->
@@ -441,6 +440,26 @@
         </div>
 
       </div>
+      <!-- 3. Modo de Operación de Red (solo Escritorio PyWebView) -->
+      <div id="card-desktop-network-mode" class="hidden bg-indigo-50/70 rounded-2xl border border-indigo-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex items-start space-x-3">
+          <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center text-base shrink-0">
+            <i class="fas fa-network-wired"></i>
+          </div>
+          <div>
+            <h3 class="font-extrabold text-slate-900 text-sm">Modo de Operación en Red Local</h3>
+            <p class="text-xs text-slate-600 mt-0.5">Cambia este equipo entre <strong>Equipo Único</strong> (solo local), <strong>Servidor Principal</strong> (LAN) o <strong>Terminal de Caja</strong>.</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onclick="if (window.pywebview && window.pywebview.api && window.pywebview.api.reconfigure) { window.pywebview.api.reconfigure(); }"
+          class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs transition shadow-xs shrink-0 flex items-center space-x-2 cursor-pointer"
+        >
+          <i class="fas fa-sliders"></i>
+          <span>Reconfigurar Modo</span>
+        </button>
+      </div>
     </section>
 
   </main>
@@ -516,12 +535,20 @@
     }
   }
 
-  // 3. Activar pestaña según hash inicial en la URL
+  // 3. Activar pestaña según hash inicial en la URL y mostrar opciones nativas
+  function initDesktopControls() {
+    if (window.pywebview && window.pywebview.api && window.pywebview.api.reconfigure) {
+      const card = document.getElementById('card-desktop-network-mode');
+      if (card) card.classList.remove('hidden');
+    }
+  }
+  window.addEventListener('pywebviewready', initDesktopControls);
   window.addEventListener('DOMContentLoaded', () => {
     const hash = window.location.hash.replace('#', '').toLowerCase();
     if (['negocio', 'identidad', 'mantenimiento', 'todas'].includes(hash)) {
       switchSettingsTab(hash);
     }
+    initDesktopControls();
   });
 </script>
 {% endblock %}

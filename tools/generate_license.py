@@ -84,7 +84,7 @@ def main():
 
     current_hwid = get_hardware_id()
 
-    if args.show-hwid if hasattr(args, 'show_hwid') and args.show_hwid else False:
+    if args.show_hwid:
         print(f"\n==========================================")
         print(f" Hardware ID de este equipo:")
         print(f" {current_hwid}")

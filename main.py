@@ -82,6 +82,7 @@ class ServerThread(threading.Thread):
 
     def shutdown(self):
         self.server.shutdown()
+        self.server.server_close()
 
 
 def find_free_port(preferred_port=5000) -> int:
@@ -430,9 +431,18 @@ class DesktopBridge:
         """Permite cambiar el modo de operación (Equipo Único vs Servidor vs Terminal) en caliente."""
         if self._window:
             local_ip = get_local_lan_ip()
-            self._window.set_title("Nova ERP & POS - Configuración de Modo")
-            self._window.load_html(get_setup_html(local_ip))
-            self._window.resize(620, 750)
+            setup_html = get_setup_html(local_ip)
+
+            def _do_reconfigure():
+                time.sleep(0.08)
+                try:
+                    self._window.set_title("Nova ERP & POS - Configuración de Modo")
+                    self._window.resize(620, 750)
+                    self._window.load_html(setup_html)
+                except Exception as e_rec:
+                    print(f"[!] Error al reabrir asistente de configuración: {e_rec}")
+
+            threading.Thread(target=_do_reconfigure, daemon=True).start()
             return {"status": "ok"}
         return {"status": "error", "message": "Ventana no disponible"}
 
@@ -471,8 +481,17 @@ class DesktopBridge:
                 return {"success": True, "message": "Configuración guardada"}
 
             if mode in ("standalone", "single", "server"):
-                # Arrancar Flask WSGI si aún no está corriendo
+                # Arrancar o reiniciar Flask WSGI si el host o puerto cambió
                 host = "127.0.0.1" if mode in ("standalone", "single") else "0.0.0.0"
+                if self._server_thread and (
+                    self._server_thread.host != host or self._server_thread.port != port
+                ):
+                    try:
+                        self._server_thread.shutdown()
+                    except Exception:
+                        pass
+                    self._server_thread = None
+
                 if not self._server_thread:
                     app = create_app("prod")
                     app.config["DESKTOP_BRIDGE"] = self
@@ -503,7 +522,16 @@ class DesktopBridge:
                 threading.Thread(target=_do_navigate, daemon=True).start()
                 return {"success": True, "mode": mode}
             else:
-                # Modo Terminal: conectar a la IP de la caja principal
+                # Modo Terminal: detener servidor local si estaba encendido
+                if self._server_thread:
+                    try:
+                        self._server_thread.shutdown()
+                    except Exception:
+                        pass
+                    self._server_thread = None
+                    self._app = None
+
+                # Conectar a la IP de la caja principal
                 terminal_target_url = f"http://{server_ip}:{port}/login"
                 new_title = f"Nova POS - Terminal de Caja ({server_ip})"
 

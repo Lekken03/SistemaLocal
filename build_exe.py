@@ -99,11 +99,21 @@ def run_build():
     dist_folder = BASE_DIR / "dist" / "NovaApp"
     exe_file = dist_folder / "NovaApp.exe"
 
+    # Limpiar posibles residuos de ejecución local antes de empaquetar
+    for runtime_name in ("config.json", "license.key", "database.db", "database.db-shm", "database.db-wal", "database.db-journal"):
+        p = dist_folder / runtime_name
+        if p.exists():
+            p.unlink()
+    for runtime_dir in ("backups", "tickets"):
+        d = dist_folder / runtime_dir
+        if d.exists():
+            shutil.rmtree(d, ignore_errors=True)
+
     if exe_file.exists():
         print("=" * 60)
         print("  [OK] COMPILACIÓN COMPLETADA EXITOSAMENTE")
         print(f"  Ejecutable generado: {exe_file}")
-        print(f"  Carpeta de distribución: {dist_folder}")
+        print(f"  Carpeta de distribución limpia: {dist_folder}")
         print("=" * 60)
     else:
         print("[!] No se encontró el ejecutable en dist/NovaApp/NovaApp.exe")

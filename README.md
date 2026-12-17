@@ -1,90 +1,118 @@
-# Sistema ERP & Punto de Venta (POS) de Escritorio On-Premise
-### Versión Gold Master (Arquitectura Nativa Local con PyWebView y Multimoneda)
+# Nova App — ERP & Punto de Venta (POS) de Escritorio
 
-Sistema integral de gestión comercial, inventario, punto de venta multimoneda, proveedores, compras y facturación contable para negocios locales. Diseñado bajo una arquitectura de escritorio **On-Premise (cero configuración externa)** con base de datos SQLite y ventana nativa con controles estándar del sistema operativo.
+Sistema integral de gestión comercial, inventario, proveedores, compras, tasas multimoneda y punto de venta (**POS**) diseñado para operar en **Windows como aplicación nativa de escritorio** (`PyWebView` + `Flask` + `SQLite`) con soporte de red local (**LAN**) y resiliencia ante caídas de red.
 
 ---
 
-## 🖥️ 1. Ventana Nativa PyWebView (Controles Estándar de Windows)
+## Arquitectura y Modos de Operación
 
-En [`main.py`](file:///c:/Users/lekke/Documents/SistemaLocal/main.py) se configuraron los parámetros de ventana nativa:
-```python
-window = webview.create_window(
-    title="Sistema ERP & Punto de Venta Local",
-    url=server_url,
-    fullscreen=False,   # No bloquea pantalla completa estricta
-    frameless=False,    # Muestra los bordes y la barra de título nativa
-    maximized=True,     # Inicia maximizada en el monitor
-    resizable=True,     # Permite redimensionar normalmente
-    confirm_close=True
-)
+Al iniciar por primera vez (sin `config.json`), la aplicación abre un asistente nativo de configuración con tres perfiles:
+
+1. **Modo Equipo Único (`standalone`)**
+   - Levanta el servidor local estrictamente en `127.0.0.1:5000`, bloqueando físicamente conexiones externas desde la red local.
+2. **Modo Servidor Principal (`server`)**
+   - Levanta Flask + SQLite (modo `WAL`) en `0.0.0.0:5000` y muestra la IP LAN detectada para que cajas secundarias se conecten en red local.
+3. **Modo Terminal de Caja (`terminal`)**
+   - No levanta servidor ni base de datos local; abre la ventana nativa apuntando directamente a `http://<IP_SERVIDOR>:5000/login` e incluye pantalla automática de reconexión si el servidor no responde.
+
+> Desde el login de escritorio o desde **Configuración > Mantenimiento** es posible reabrir el asistente en caliente (`window.pywebview.api.reconfigure()`) para cambiar de modo sin editar archivos manualmente.
+
+---
+
+## Módulos Principales
+
+- **Seguridad y Roles (`app/core/auth.py`, `app/models/user.py`)**
+  - Autenticación por sesión con contraseñas cifradas (`Werkzeug`) y control de acceso por roles (`admin` y `cajero`).
+  - Credenciales iniciales creadas automáticamente al inicializar la base de datos:
+    - Administrador: `admin` / `admin123`
+    - Cajero: `cajero` / `caja123`
+- **Punto de Venta / Caja (`app/routes/pos_routes.py`, `app/templates/caja.html`)**
+  - Optimizado para lectores/pistolas de código de barras (`autofocus`, captura de `Enter` y retorno inmediato de foco).
+  - Pago mixto (COP / USD / VES), confirmación en dos pasos y almacenamiento histórico de las tasas de cambio en cada factura.
+  - **Resiliencia Offline:** Si falla la conexión al facturar en una terminal, guarda la factura en `localStorage` (`facturas_pendientes`) y la sincroniza automáticamente cuando vuelve la red.
+  - **Tickets PDF Nativos (`app/core/ticket_generator.py`):** Generación de comprobantes con `ReportLab` y apertura nativa sin depender del diálogo de impresión del navegador.
+- **Tasas de Cambio Multimoneda (`app/routes/rate_routes.py`)**
+  - Moneda base **COP** con conversión histórica y diaria para **USD**, **VES** y tasa referencial **BCV**.
+- **Proveedores, Compras e Inventario (`app/routes/admin_routes.py`, `app/core/gold_database.py`)**
+  - Borrado lógico de proveedores (`activo`), registro de facturas de compra, actualización automática de existencias (`stock`) y costo (`cost_price`), reportes contables y cierre de mes.
+- **Copias de Seguridad SQLite (`app/core/backup_manager.py`, `app/routes/backup_routes.py`)**
+  - Respaldos atómicos en caliente con `sqlite3.backup()`, verificación `PRAGMA integrity_check` antes de restaurar, respaldo preventivo automático y apertura directa de carpeta en el Explorador de Windows.
+- **Licenciamiento y Hardware Binding (`app/core/license_manager.py`, `app/routes/license_routes.py`)**
+  - Vinculación de licencia mediante Hardware ID (`MachineGuid` de Windows + UUID de placa base + MAC hash `POS-XXXX-XXXX-XXXX-XXXX`) y tokens JWT (`HS256` / `RS256`).
+
+---
+
+## Estructura del Proyecto
+
+```text
+SistemaLocal/
+├── main.py                  # Punto de entrada PyWebView, puente JS-Python y gestor de modos
+├── build_exe.py             # Script automatizado de compilación con PyInstaller
+├── NovaApp.spec             # Especificación de PyInstaller
+├── installer.iss            # Script de Inno Setup 6 para generar Setup_NovaApp.exe
+├── eula.txt                 # Acuerdo de Licencia de Usuario Final (EULA)
+├── requirements.txt         # Dependencias Python
+├── app/
+│   ├── __init__.py          # Application Factory, rutas frozen y verificación de licencia
+│   ├── config.py            # Rutas persistentes (exe dir) vs empaquetadas (_MEIPASS)
+│   ├── core/                # Auth, SQLite manager, backups, licencias y generador PDF
+│   ├── models/              # Modelos SQLAlchemy (User, Product, Provider, Supply, Sale, Rate)
+│   ├── routes/              # Blueprints (auth, pos, rate, admin, backup, license, api)
+│   ├── static/              # CSS, JS (app.js, pwa-handler.js), íconos
+│   └── templates/           # Vistas HTML en tema claro (Jinja2 + Tailwind)
+├── migrations/              # Historial Alembic
+├── tests/
+│   └── test_system.py       # Suite de 16 pruebas integrales automatizadas
+└── tools/
+    ├── generate_license.py  # Utilidad CLI para generar licencias locales de prueba
+    └── public_key.pem       # Clave pública RSA para validación asimétrica
 ```
-- **Controles nativos restaurados:** Botones de Minimizar, Maximizar y Cerrar propios de Windows visibles y operativos.
-- Al cerrar la ventana, el proceso del servidor Flask en segundo plano se detiene de forma limpia y ordenada.
 
 ---
 
-## 🏛️ 2. Módulos de Lógica de Negocio "Gold Master"
+## Ejecución y Prueba Local (Desarrollo / Evaluación)
 
-### A) Gestión de Roles y Seguridad (`users`)
-- **Roles:** `admin` (acceso total) y `cajero` (acceso a POS y consulta de tasas).
-- **Control de Acceso:** Decoradores `@login_required` y `@admin_required` en [`app/core/auth.py`](file:///c:/Users/lekke/Documents/SistemaLocal/app/core/auth.py).
-- **Rutas Protegidas:** Los cajeros que intenten ingresar a rutas de administración (`/admin`, `/admin/backup`, etc.) son denegados y redirigidos inmediatamente a `/caja`.
-- **Credenciales Predeterminadas:**
-  - **Administrador:** `admin` / `admin123`
-  - **Cajero:** `cajero` / `caja123`
-
-### B) Tasas de Cambio Multimoneda (`exchange_rates`)
-- **Moneda Base:** Pesos Colombianos (**COP**).
-- **Monedas Manuales del Día:**
-  - Dólar (**USD**): Cuántos COP equivalen a 1 USD (ej. 3.800 COP).
-  - Bolívar Calle (**VES**): Cuántos COP equivalen a 1 VES (ej. 105,55 COP).
-  - Referencia BCV (**VES oficial**): Tasa informativa referencial.
-- **Ruta `/tasas`:** Panel diario para registrar y ajustar las tasas de la jornada.
-- **Filtros Jinja Globales:** Formateo en tiempo real (`format_cop`, `format_usd`, `format_ves`, `format_number`, `format_rate`).
-
-### C) Proveedores y Compras (`providers`, `supplies`, `supply_items`)
-- **Proveedores:** Tabla `providers` con **borrado lógico** (`activo = False`). Los proveedores desactivados no se eliminan físicamente y pueden reactivarse en cualquier momento.
-- **Ingreso de Mercancía (Compras):**
-  - Registro de facturas de compra (`supplies`) con número de factura, notas y soporte de comprobante/foto en base64.
-  - Al ingresar productos en la compra, el sistema **incrementa automáticamente las existencias (`stock`)** y actualiza el **costo del proveedor (`cost_price`)** en la tabla de productos.
-
-### D) Caja y Terminal Punto de Venta (POS) (`sales`, `sale_items`)
-- **Ruta `/caja`:** Interfaz táctil y de teclado de alto rendimiento.
-- **Scanner:** Búsqueda rápida por código de barras (`codigo_barras`) o nombre.
-- **Confirmación en Dos Pasos (Modal Antifraude):** Verifica el total en COP, USD y VES, y exige datos del cliente (nombre, cédula, referencia bancaria) si el pago es digital (Bancolombia, Pago Móvil, Binance).
-- **Facturación y Pago Mixto (Split Payment):** Modal para combinar cobros en USD, VES y COP con cálculo dinámico del saldo y cambio/vuelto en tiempo real.
-- **Tasas Históricas en la Factura:** Cada factura de venta guarda permanentemente en la base de datos `usd_rate`, `ves_rate`, `tasa_usd`, `tasa_ves` y `bcv_rate` correspondientes al momento exacto de la transacción para auditoría contable.
-- **Cierre de Mes Contable:** Endpoint `/admin/close-month` que archiva todas las facturas de venta y compra del ciclo (`archivado = True`).
-- **Reportes Contables:** `/admin/reports` con filtros de fecha, métricas de ingresos por moneda y balance contable.
-
----
-
-## 🔒 3. Sistema de Licencias y Enlace de Hardware (Hardware Binding)
-
-- **Identificador de Hardware:** Hashing criptográfico del `MachineGuid` de Windows, UUID de la placa base (CIM) y MAC address (`POS-XXXX-XXXX-XXXX-XXXX`).
-- **Firma Asimétrica RSA-256:** Las licencias se firman con la clave privada del proveedor (`tools/private_key.pem`) y se verifican en el cliente con la clave pública embebida (`tools/public_key.pem`).
-- **Bloqueo:** Si la licencia expira, no existe o el HWID no coincide, se redirige a `/bloqueado` mostrando el Hardware ID y permitiendo cargar o pegar la nueva licencia en 1 clic.
-
----
-
-## 💾 4. Copias de Seguridad y Restauración SQLite
-
-- **Panel:** `/admin/backup`
-- **Backups Atómicos en Caliente:** Utiliza `sqlite3.backup()` nativo para respaldar el archivo `database.db` sin bloquear lecturas ni escrituras concurrentes.
-- **Restauración Segura:** Valida `PRAGMA integrity_check` antes de restaurar y crea automáticamente un respaldo de emergencia preventivo (`pre_restore_safety_TIMESTAMP.db`).
-
----
-
-## 🚀 Ejecución
-
-### Levantar la Aplicación de Escritorio
+### 1. Instalar dependencias
 ```powershell
-.\venv\Scripts\python main.py
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
 ```
 
-### Ejecutar Suite de Pruebas Unitarias
+### 2. Ejecutar la suite de pruebas (16 tests)
 ```powershell
-.\venv\Scripts\python -m unittest tests/test_system.py
+.\venv\Scripts\python.exe -m unittest discover tests -v
 ```
-> Resultado: **8 pruebas pasando al 100% (Hardware ID, Licencias, Autenticación de Roles, Tasas Multimoneda, Proveedores/Stock, POS con Tasas Históricas, Cierre de Mes Contable y Backups).**
+Cubre: formato de Hardware ID, bloqueo sin licencia, roles `admin`/`cajero`, tasas multimoneda, proveedores y stock, checkout POS con tasas históricas, cierre de mes, backups/restauración SQLite, puente PyWebView, arquitectura servidor/terminal, cola offline POS, activación híbrida, generación de PDF y filtrado de fechas en reportes.
+
+### 3. Generar una licencia local de prueba (si deseas probar la UI en vivo)
+```powershell
+.\venv\Scripts\python.exe tools\generate_license.py --current-hwid --client "Evaluacion Demo" --days 30
+```
+Esto crea `license.key` en la raíz vinculado al Hardware ID de tu equipo para desbloquear el login sin requerir el servidor remoto de licencias.
+
+### 4. Iniciar la aplicación
+- **Ventana nativa de escritorio (PyWebView):**
+  ```powershell
+  .\venv\Scripts\python.exe main.py
+  ```
+- **O directamente en el navegador en modo local:**
+  ```powershell
+  .\venv\Scripts\python.exe main.py --mode standalone --browser
+  ```
+
+---
+
+## Compilación y Creación del Instalador Windows (`.exe`)
+
+1. **Compilar el ejecutable portable limpio con PyInstaller:**
+   ```powershell
+   .\venv\Scripts\python.exe build_exe.py
+   ```
+   Genera `dist\NovaApp\NovaApp.exe` (excluyendo configuraciones, bases de datos y licencias temporales).
+
+2. **Generar el instalador comercial con Inno Setup 6:**
+   ```powershell
+   & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
+   ```
+   Genera `installer_output\Setup_NovaApp.exe` con pantalla de aceptación de EULA (`eula.txt`), permisos `users-full` para SQLite y accesos directos.

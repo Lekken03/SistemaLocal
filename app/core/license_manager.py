@@ -65,10 +65,11 @@ class LicenseValidationResult:
     raw_payload: Optional[Dict[str, Any]] = None
 
 
-# Caché en memoria para evitar sobrecarga criptográfica en cada petición HTTP
+# Caché en memoria para evitar sobrecarga criptográfica y llamadas repetidas a PowerShell
 _CACHE_VALIDATION: Optional[LicenseValidationResult] = None
 _CACHE_TIMESTAMP: float = 0.0
 _CACHE_TTL_SECONDS: float = 15.0  # Refresca cada 15 segundos
+_CACHED_HWID: Optional[str] = None
 
 
 def get_hardware_id() -> str:
@@ -77,6 +78,10 @@ def get_hardware_id() -> str:
     Combina el MachineGuid de Windows, UUID de placa madre y MAC address.
     Genera un hash SHA-256 formateado como POS-XXXX-XXXX-XXXX-XXXX.
     """
+    global _CACHED_HWID
+    if _CACHED_HWID is not None:
+        return _CACHED_HWID
+
     components = []
     os_name = platform.system()
 
@@ -97,10 +102,21 @@ def get_hardware_id() -> str:
         except Exception:
             pass
 
-        # 2. Obtener UUID de placa base vía PowerShell CIM
+        # 2. Obtener UUID de placa base vía PowerShell CIM (sin abrir ventana de consola)
         try:
             cmd = ["powershell", "-NoProfile", "-Command", "(Get-CimInstance Win32_ComputerSystemProduct).UUID"]
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=3)
+            startupinfo = subprocess.STARTUPINFO()
+            startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            startupinfo.wShowWindow = 0
+            creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+            res = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=3,
+                startupinfo=startupinfo,
+                creationflags=creationflags
+            )
             board_uuid = res.stdout.strip()
             if board_uuid and board_uuid.lower() != "none":
                 components.append(f"BOARD_UUID:{board_uuid}")
@@ -153,7 +169,8 @@ def get_hardware_id() -> str:
     part3 = sha[8:12]
     part4 = sha[12:16]
 
-    return f"POS-{part1}-{part2}-{part3}-{part4}"
+    _CACHED_HWID = f"POS-{part1}-{part2}-{part3}-{part4}"
+    return _CACHED_HWID
 
 
 def get_public_key() -> str:

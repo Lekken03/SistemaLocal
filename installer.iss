@@ -51,8 +51,8 @@ Name: "{app}\backups"; Permissions: users-full
 Name: "{app}\tickets"; Permissions: users-full
 
 [Files]
-; Todos los archivos generados por PyInstaller en dist\NovaApp
-Source: "dist\NovaApp\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Todos los archivos generados por PyInstaller en dist\NovaApp (excluyendo datos locales/runtime de prueba)
+Source: "dist\NovaApp\*"; DestDir: "{app}"; Excludes: "config.json,database.db*,license.key,backups\*,tickets\*"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "app_icon.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "eula.txt"; DestDir: "{app}"; Flags: ignoreversion
 
