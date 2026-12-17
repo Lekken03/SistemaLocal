@@ -1,0 +1,36 @@
+# Entorno virtual y caché Python
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Compilación e instaladores (PyInstaller / Inno Setup)
+build/
+dist/
+installer_output/
+
+# Base de datos local SQLite y configuración runtime (datos sensibles / locales)
+database.db*
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite3
+instance/
+config.json
+license.key
+
+# Archivos de respaldo y tickets locales
+backups/
+tickets/
+
+# Llave privada de firma de licencias (NUNCA distribuir ni subir al repo)
+tools/private_key.pem
+.env
+
+# Logs y temporales del sistema
+*.log
+.DS_Store
+Thumbs.db

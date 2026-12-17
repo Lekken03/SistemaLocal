@@ -1,0 +1,117 @@
+/* Estilos personalizados para PWA y Catálogo */
+
+:root {
+  --primary-color: #4f46e5;
+}
+
+/* Soporte para áreas seguras de pantallas móviles (iPhone notch, barras de navegación) */
+body {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+input, textarea, select {
+  user-select: text;
+}
+
+/* Animaciones suaves */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Scrollbar estilizada */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Ocultar scrollbar pero permitir scroll horizontal en categorías */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Efecto de tap/click en tarjetas móviles */
+.active-press:active {
+  transform: scale(0.97);
+  transition: transform 0.1s ease;
+}
+
+/* Estilo para el web component de instalación */
+pwa-install {
+  --pwa-install-theme: light;
+}
+
+/* ==========================================================================
+   Modo Pantalla Completa (Full Height) para Paneles Administrativos y POS
+   Bloqueo de Ghost Scroll y optimización desktop de escritorio sólido
+   ========================================================================== */
+html.app-locked,
+body.app-locked {
+  height: 100vh !important;
+  max-height: 100vh !important;
+  overflow: hidden !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.admin-layout-container {
+  display: flex !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  overflow: hidden !important;
+  width: 100% !important;
+}
+
+.admin-sidebar {
+  flex-shrink: 0 !important;
+  overflow-y: auto !important;
+  height: 100% !important;
+}
+
+.admin-content-area {
+  flex-grow: 1 !important;
+  min-width: 0 !important;
+  overflow-y: auto !important;
+  padding-bottom: 3rem !important;
+  height: 100vh !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+.pos-layout-container {
+  display: flex !important;
+  flex-direction: column !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  overflow: hidden !important;
+  width: 100% !important;
+}
+

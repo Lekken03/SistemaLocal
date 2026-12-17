@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="es" class="h-full bg-slate-50 text-slate-800 select-none">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Activación del Sistema - Nova App</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Plus Jakarta Sans', sans-serif; }
+    .font-mono { font-family: 'JetBrains Mono', monospace; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in {
+      animation: fadeIn 0.25s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="min-h-full flex items-center justify-center p-4 sm:p-6 bg-slate-100/90 antialiased">
+
+  <div class="max-w-md w-full bg-white border border-slate-200 rounded-3xl shadow-xl p-8 sm:p-10 relative overflow-hidden">
+    
+    <!-- Barra decorativa superior de marca -->
+    <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-indigo-500 via-indigo-600 to-indigo-700"></div>
+
+    <!-- Encabezado con Icono -->
+    <div class="text-center mb-6">
+      <div class="w-16 h-16 rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center text-2xl mx-auto mb-4 shadow-xs">
+        <i class="fa-solid fa-key"></i>
+      </div>
+      <h1 class="text-2xl font-black text-slate-900 tracking-tight">Activación de Nova App</h1>
+      <p class="text-xs text-slate-500 mt-1 font-medium">
+        Ingresa tu código de activación para vincular tu licencia comercial a este equipo.
+      </p>
+    </div>
+
+    <!-- Contenedor de Alerta Dinámica (JS) -->
+    <div id="statusAlert" class="hidden mb-5 p-3.5 rounded-2xl text-xs font-semibold flex items-center space-x-2.5 transition animate-fade-in">
+      <i id="statusIcon" class="fas text-sm shrink-0"></i>
+      <span id="statusMessage" class="flex-1 leading-snug"></span>
+    </div>
+
+    <!-- Mensajes Flash de Flask (si existen) -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="mb-5 space-y-2">
+          {% for category, message in messages %}
+            <div class="p-3.5 rounded-2xl text-xs font-semibold flex items-center space-x-2.5 border {% if category == 'success' %}bg-emerald-50 border-emerald-200 text-emerald-800{% else %}bg-rose-50 border-rose-200 text-rose-800{% endif %}">
+              <i class="fas {% if category == 'success' %}fa-check-circle text-emerald-600{% else %}fa-circle-exclamation text-rose-600{% endif %} text-sm shrink-0"></i>
+              <span>{{ message }}</span>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    <!-- Formulario Único y Centrado -->
+    <form id="activationForm" onsubmit="event.preventDefault(); submitActivation();" class="space-y-5">
+      <div>
+        <label for="activationCode" class="block text-xs font-bold uppercase tracking-wider text-slate-700 text-center mb-2.5">
+          Ingresa tu Código de Activación de Nova App
+        </label>
+        
+        <div class="relative">
+          <input 
+            type="text" 
+            id="activationCode" 
+            name="activation_code"
+            required 
+            maxlength="60"
+            placeholder="NOV-8X4M-9P2A" 
+            autocomplete="off"
+            spellcheck="false"
+            oninput="this.value = this.value.toUpperCase();"
+            class="w-full text-center font-mono text-lg sm:text-xl font-black tracking-widest text-indigo-700 bg-slate-50 border-2 border-slate-200 rounded-2xl py-3.5 px-4 focus:border-indigo-600 focus:bg-white focus:ring-4 focus:ring-indigo-100 outline-hidden transition shadow-inner placeholder:text-slate-300 placeholder:font-normal uppercase"
+          >
+        </div>
+        <p class="text-[11px] text-slate-400 text-center mt-2">
+          Ejemplo: NOV-8X4M-9P2A
+        </p>
+      </div>
+
+      <!-- Botón de Envío con Estado de Carga -->
+      <button 
+        type="submit" 
+        id="submitBtn"
+        class="w-full py-3.5 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-sm rounded-2xl shadow-lg shadow-indigo-600/25 transition flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+      >
+        <i id="btnIcon" class="fa-solid fa-bolt text-xs"></i>
+        <span id="btnText">Activar Sistema</span>
+      </button>
+    </form>
+
+    <!-- Pie de soporte -->
+    <div class="mt-8 pt-6 border-t border-slate-100 text-center space-y-1.5">
+      <p class="text-xs font-bold text-slate-700">Nova App &bull; Sistema ERP & POS Local</p>
+      <p class="text-[11px] text-slate-400">
+        ¿Aún no tienes tu código de activación? Solicítalo a soporte técnico.
+      </p>
+    </div>
+
+  </div>
+
+  <script>
+    // URL de la API del Token Manager en la nube (local o producción)
+    const API_URL = 'http://127.0.0.1:5001/api/activate';
+    // Identificador único de hardware generado en el backend (no visible en UI)
+    const HARDWARE_ID = '{{ hwid }}';
+
+    function setAlert(type, message) {
+      const alertBox = document.getElementById('statusAlert');
+      const icon = document.getElementById('statusIcon');
+      const text = document.getElementById('statusMessage');
+
+      alertBox.className = 'mb-5 p-3.5 rounded-2xl text-xs font-semibold flex items-center space-x-2.5 border transition animate-fade-in ';
+      
+      if (type === 'success') {
+        alertBox.className += 'bg-emerald-50 border-emerald-200 text-emerald-800';
+        icon.className = 'fas fa-check-circle text-emerald-600 text-sm shrink-0';
+      } else if (type === 'loading') {
+        alertBox.className += 'bg-indigo-50 border-indigo-200 text-indigo-800';
+        icon.className = 'fas fa-circle-notch fa-spin text-indigo-600 text-sm shrink-0';
+      } else {
+        alertBox.className += 'bg-rose-50 border-rose-200 text-rose-800';
+        icon.className = 'fas fa-circle-exclamation text-rose-600 text-sm shrink-0';
+      }
+
+      text.innerText = message;
+      alertBox.classList.remove('hidden');
+    }
+
+    async function submitActivation() {
+      const codeInput = document.getElementById('activationCode');
+      const rawCode = codeInput.value.trim();
+      const code = rawCode.toUpperCase();
+      const submitBtn = document.getElementById('submitBtn');
+      const btnIcon = document.getElementById('btnIcon');
+      const btnText = document.getElementById('btnText');
+
+      if (!code) {
+        setAlert('error', 'Por favor ingresa un código de activación.');
+        codeInput.focus();
+        return;
+      }
+
+      submitBtn.disabled = true;
+      btnIcon.className = 'fa-solid fa-circle-notch fa-spin text-xs';
+      btnText.innerText = 'Validando activación...';
+      setAlert('loading', 'Conectando con el servidor de licencias...');
+
+      try {
+        let tokenToApply = '';
+
+        if (rawCode.startsWith('ey') && rawCode.split('.').length >= 3) {
+          tokenToApply = rawCode;
+        } else {
+          try {
+            const apiRes = await fetch(API_URL, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                codigo: code,
+                hardware_id: HARDWARE_ID
+              })
+            });
+
+            const apiData = await apiRes.json().catch(() => ({}));
+
+            if (!apiRes.ok || !apiData.token) {
+              const errMsg = apiData.message || apiData.error || 'El código de activación ingresado es incorrecto o no se encuentra registrado.';
+              throw new Error(errMsg);
+            }
+
+            tokenToApply = apiData.token;
+          } catch (netErr) {
+            if (netErr.message && !netErr.message.includes('Failed to fetch') && !netErr.message.includes('NetworkError') && !netErr.message.includes('fetch')) {
+              throw netErr;
+            } else {
+              throw new Error('No se pudo establecer conexión con el servidor de activación (' + API_URL + '). Verifique su conexión de red.');
+            }
+          }
+        }
+
+        btnText.innerText = 'Instalando licencia local...';
+        setAlert('loading', 'Guardando y validando licencia en este equipo...');
+
+        const applyRes = await fetch('/api/license/apply', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: tokenToApply })
+        });
+
+        const applyData = await applyRes.json().catch(() => ({}));
+
+        if (!applyRes.ok || !applyData.success) {
+          throw new Error(applyData.message || 'La licencia devuelta no es compatible con el hardware de este equipo.');
+        }
+
+        btnIcon.className = 'fa-solid fa-check text-xs';
+        btnText.innerText = '¡Sistema Activado!';
+        setAlert('success', applyData.message || '¡Licencia activada con éxito! Redirigiendo al sistema...');
+
+        setTimeout(() => {
+          window.location.href = applyData.redirect || '/login';
+        }, 1200);
+
+      } catch (err) {
+        setAlert('error', err.message || 'Error al procesar la activación. Intente de nuevo.');
+        submitBtn.disabled = false;
+        btnIcon.className = 'fa-solid fa-bolt text-xs';
+        btnText.innerText = 'Activar Sistema';
+      }
+    }
+  </script>
+</body>
+</html>

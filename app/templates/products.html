@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+
+{% block title %}Inventario y Catálogo de Productos - ERP Local{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto p-6 space-y-6">
+
+  <!-- Encabezado con Botón de Nuevo Producto -->
+  <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+    <div>
+      <h1 class="text-2xl font-bold text-white flex items-center">
+        <i class="fa-solid fa-boxes-stacked text-indigo-400 mr-3"></i> Catálogo de Productos e Inventario
+      </h1>
+      <p class="text-sm text-slate-400 mt-1">
+        Administración de precios, códigos de barra y niveles de existencia.
+      </p>
+    </div>
+
+    <!-- Botón Modal Agregar Producto -->
+    <button onclick="document.getElementById('productModal').classList.remove('hidden')" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl shadow-lg shadow-indigo-600/30 transition flex items-center justify-center space-x-2 text-sm">
+      <i class="fa-solid fa-plus"></i>
+      <span>Nuevo Producto</span>
+    </button>
+  </div>
+
+  <!-- Tabla de Inventario -->
+  <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-xs">
+        <thead class="bg-slate-950/80 text-slate-400 uppercase tracking-wider text-[11px] border-b border-slate-800">
+          <tr>
+            <th class="py-3 px-4">Código / SKU</th>
+            <th class="py-3 px-4">Nombre del Producto</th>
+            <th class="py-3 px-4">Categoría</th>
+            <th class="py-3 px-4 text-right">Precio Venta</th>
+            <th class="py-3 px-4 text-right">Costo</th>
+            <th class="py-3 px-4 text-center">Stock</th>
+            <th class="py-3 px-4 text-center">Estado</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-800/60 font-medium">
+          {% for p in products %}
+            <tr class="hover:bg-slate-800/40 transition">
+              <td class="py-3 px-4 font-mono font-bold text-indigo-400">{{ p.barcode or 'SIN CÓDIGO' }}</td>
+              <td class="py-3 px-4 text-slate-200 font-semibold">{{ p.name }}</td>
+              <td class="py-3 px-4 text-slate-400">{{ p.category.name if p.category else 'General' }}</td>
+              <td class="py-3 px-4 text-right text-emerald-400 font-bold">${{ "%.2f"|format(p.sale_price) }}</td>
+              <td class="py-3 px-4 text-right text-slate-400">${{ "%.2f"|format(p.cost_price) }}</td>
+              <td class="py-3 px-4 text-center">
+                <span class="px-2.5 py-1 rounded-lg text-xs font-bold font-mono {% if p.stock <= p.min_stock %}bg-rose-950 text-rose-300 border border-rose-800/80{% else %}bg-slate-950 text-slate-200 border border-slate-800{% endif %}">
+                  {{ p.stock|int }}
+                </span>
+              </td>
+              <td class="py-3 px-4 text-center">
+                {% if p.is_active %}
+                  <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-emerald-950/80 text-emerald-400 border border-emerald-800/60">Activo</span>
+                {% else %}
+                  <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-slate-800 text-slate-500">Inactivo</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<!-- Modal Agregar Producto -->
+<div id="productModal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+  <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 max-w-lg w-full shadow-2xl">
+    <div class="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
+      <h3 class="text-base font-bold text-white flex items-center">
+        <i class="fa-solid fa-plus-circle text-indigo-400 mr-2"></i> Registrar Nuevo Producto
+      </h3>
+      <button onclick="document.getElementById('productModal').classList.add('hidden')" class="text-slate-400 hover:text-white">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <form action="{{ url_for('main.products') }}" method="POST" class="space-y-4">
+      <div>
+        <label class="block text-xs font-semibold text-slate-300 mb-1">Nombre del Producto *</label>
+        <input type="text" name="name" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Código de Barras / SKU</label>
+          <input type="text" name="barcode" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-indigo-500">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Categoría</label>
+          <select name="category_id" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
+            <option value="">(Sin Categoría)</option>
+            {% for c in categories %}
+              <option value="{{ c.id }}">{{ c.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Precio de Venta ($) *</label>
+          <input type="number" step="0.01" name="sale_price" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Costo de Compra ($)</label>
+          <input type="number" step="0.01" name="cost_price" value="0.00" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Stock Inicial *</label>
+          <input type="number" step="1" name="stock" value="10" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Stock Mínimo Alerta</label>
+          <input type="number" step="1" name="min_stock" value="5" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end space-x-3 pt-3 border-t border-slate-800">
+        <button type="button" onclick="document.getElementById('productModal').classList.add('hidden')" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold transition">
+          Cancelar
+        </button>
+        <button type="submit" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold transition shadow-md shadow-indigo-600/30">
+          Guardar Producto
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

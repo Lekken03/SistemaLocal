@@ -1,0 +1,1670 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="pos-layout-container w-full max-w-[1600px] mx-auto px-2 sm:px-4 lg:px-6 py-2 flex flex-col overflow-hidden h-full" style="display: flex; flex-direction: column; height: 100%; overflow: hidden;">
+
+  <!-- Barra Superior del POS (Caja) -->
+  <div class="bg-white rounded-2xl border border-slate-200 px-4 py-2 shadow-xs mb-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+    <div class="flex items-center space-x-3">
+      <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-md shadow-indigo-100">
+        <i class="fas fa-cash-register text-base"></i>
+      </div>
+      <div>
+        <div class="flex items-center space-x-2">
+          <h1 class="text-sm sm:text-base font-black text-slate-900 leading-tight">Punto de Venta (POS)</h1>
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider {% if session.get('user_role') == 'admin' %}bg-purple-100 text-purple-700{% else %}bg-blue-100 text-blue-700{% endif %}">
+            {{ session.get('user_role') }}
+          </span>
+        </div>
+        <p class="text-[11px] text-slate-500">Cajero: <span class="font-bold text-slate-700">{{ session.get('user_name', 'Cajero') }}</span></p>
+      </div>
+    </div>
+
+    <!-- Píldora de Tasas Activas en Vivo (Manuales y BCV puramente referencial) -->
+    <div class="flex items-center space-x-2 bg-slate-50 px-3 py-1 rounded-xl border border-slate-200 text-xs">
+      <div class="flex items-center space-x-1 font-bold text-slate-700" title="Tasa manual de facturación">
+        <span class="text-emerald-600">💵 1 USD:</span>
+        <span>{{ (rates.usd_rate or 3800.0)|format_number }} COP</span>
+      </div>
+      <span class="text-slate-300">|</span>
+      <div class="flex items-center space-x-1 font-bold text-slate-700" title="Tasa manual calle">
+        <span class="text-blue-600">🇻🇪 1 VES:</span>
+        <span>{{ "{:,.2f}".format(rates.ves_rate or 105.55).replace('.', ',') }} COP</span>
+      </div>
+      {% if rates and rates.bcv_rate %}
+      <span class="text-slate-300 hidden md:inline">|</span>
+      <div class="items-center space-x-1 text-slate-500 text-[11px] hidden md:flex" title="Referencial BCV - No altera matemática de calle">
+        <span class="text-slate-400">🏛️ BCV Ref:</span>
+        <span class="font-semibold text-slate-600">{{ "{:,.2f}".format(rates.bcv_rate or 0.0).replace('.', ',') }} VES</span>
+      </div>
+      {% endif %}
+      <a href="/tasas" class="ml-1 text-indigo-600 hover:text-indigo-800 text-[11px] font-bold underline" title="Ajustar tasas manuales">
+        <i class="fas fa-edit"></i>
+      </a>
+    </div>
+
+    <!-- Indicador de Resiliencia / Cola Offline -->
+    <div id="pos-offline-pill" class="hidden items-center space-x-1.5 px-3 py-1 bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 rounded-xl text-xs font-bold transition cursor-pointer shadow-xs active:scale-95" onclick="checkAndSyncOfflineInvoices(true)" title="Facturas guardadas localmente por parpadeo de red. Clic para forzar sincronización ahora.">
+      <i class="fas fa-cloud-arrow-up text-amber-600 animate-pulse"></i>
+      <span id="pos-offline-pill-text">0 pendientes</span>
+    </div>
+
+    <!-- Acciones Rápidas -->
+    <div class="flex items-center space-x-2">
+      <a href="/tasas" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition flex items-center space-x-1">
+        <i class="fas fa-coins text-amber-500"></i>
+        <span>Tasas Hoy</span>
+      </a>
+      {% if session.get('user_role') == 'admin' %}
+      <a href="/admin" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition flex items-center space-x-1">
+        <i class="fas fa-cog"></i>
+        <span>Admin</span>
+      </a>
+      {% endif %}
+      <a href="/logout" class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold rounded-xl text-xs transition flex items-center space-x-1">
+        <i class="fas fa-right-from-bracket"></i>
+        <span>Salir</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- Contenedor Dividido: Catálogo Rápido (Izquierda) + Ticket Factura (Derecha) -->
+  <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3.5 overflow-hidden pb-1">
+
+    <!-- PANEL IZQUIERDO: Buscador y Productos (7 columnas en desktop) -->
+    <div class="lg:col-span-7 xl:col-span-8 flex flex-col min-h-0 h-full overflow-hidden space-y-2">
+      
+      <!-- Buscador con Autofocus y Categorías -->
+      <div class="bg-white p-3 rounded-2xl border border-slate-200 shadow-xs space-y-2 shrink-0">
+        <div class="relative">
+          <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+          <input 
+            type="text" 
+            id="pos-search-input" 
+            placeholder="Buscar por nombre, código o categoría... (Presiona '/' para buscar)" 
+            autofocus
+            class="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-indigo-500 focus:bg-white focus:outline-hidden transition"
+          >
+        </div>
+
+        <!-- Filtros de Categoría -->
+        <div class="flex items-center space-x-1.5 overflow-x-auto no-scrollbar py-0.5">
+          <button 
+            onclick="filterPosCategory('all')" 
+            class="pos-cat-btn active-cat shrink-0 px-3 py-1 rounded-lg text-xs font-bold transition bg-indigo-600 text-white shadow-xs"
+            data-cat="all"
+          >
+            Todos
+          </button>
+          {% for cat in categories %}
+          <button 
+            onclick="filterPosCategory('{{ cat.name }}')" 
+            class="pos-cat-btn shrink-0 px-3 py-1 rounded-lg text-xs font-bold transition bg-slate-100 hover:bg-slate-200 text-slate-600"
+            data-cat="{{ cat.name }}"
+          >
+            {{ cat.name }}
+          </button>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Cuadrícula de Productos para Venta Rápida (Solo Activos) -->
+      <div id="pos-products-grid" class="flex-1 min-h-0 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5 p-1">
+        {% for p in products %}
+        <div 
+          onclick='addToPosCart({{ p|tojson }})'
+          class="pos-product-card bg-white rounded-2xl border border-slate-200 p-2.5 hover:border-indigo-500 hover:shadow-md transition cursor-pointer flex flex-col justify-between active:scale-[0.98]"
+          data-id="{{ p.id }}"
+          data-name="{{ p.name }}"
+          data-category="{{ p.category }}"
+          data-desc="{{ p.description or '' }}"
+          data-price="{{ p.price }}"
+          data-barcode="{{ p.codigo_barras or '' }}"
+          data-part="{{ p.nro_parte or '' }}"
+        >
+          <div>
+            <div class="relative aspect-square w-full rounded-xl overflow-hidden bg-slate-100 mb-2">
+              <img 
+                src="{{ p.image_url or '/static/icons/icon-192.png' }}" 
+                alt="{{ p.name }}" 
+                class="w-full h-full object-cover"
+                onerror="this.src='/static/icons/icon-192.png'"
+              >
+              {% if p.stock <= 0 %}
+              <span class="absolute top-1 right-1 bg-rose-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded shadow">
+                Sin Stock
+              </span>
+              {% elif p.stock <= 3 %}
+              <span class="absolute top-1 right-1 bg-amber-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded shadow">
+                Stock: {{ p.stock }}
+              </span>
+              {% endif %}
+            </div>
+            <span class="text-[10px] font-bold text-indigo-600 uppercase tracking-wider block leading-tight">{{ p.category }}</span>
+            <h3 class="text-xs font-bold text-slate-800 line-clamp-2 mt-0.5 leading-snug">{{ p.name }}</h3>
+          </div>
+
+          <!-- Precios Multimoneda -->
+          <div class="mt-2 pt-2 border-t border-slate-100">
+            <div class="text-xs sm:text-sm font-black text-slate-900 leading-tight">
+              {{ p.multicurrency.cop_formatted }}
+            </div>
+            <div class="flex items-center justify-between text-[10px] text-slate-500 mt-0.5 font-semibold">
+              <span class="text-emerald-600">{{ p.multicurrency.usd_formatted }}</span>
+              <span class="text-blue-600">{{ p.multicurrency.ves_formatted }}</span>
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+
+    </div>
+
+    <!-- PANEL DERECHO: Factura / Ticket en Tiempo Real (5 columnas en desktop) -->
+    <div class="lg:col-span-5 xl:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col min-h-0 h-full overflow-hidden">
+      
+      <!-- Encabezado de Factura -->
+      <div class="p-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/70 rounded-t-2xl shrink-0">
+        <div class="flex items-center space-x-2">
+          <i class="fas fa-file-invoice text-indigo-600 text-base"></i>
+          <h2 class="font-bold text-slate-900 text-sm">Ticket de Venta</h2>
+          <span id="pos-items-count" class="bg-indigo-100 text-indigo-700 text-[10px] font-black px-2 py-0.5 rounded-full">0 items</span>
+        </div>
+        <button onclick="clearPosCart()" class="text-xs text-rose-500 hover:text-rose-700 font-bold" title="Limpiar ticket">
+          <i class="fas fa-trash-alt mr-1"></i> Limpiar
+        </button>
+      </div>
+
+      <!-- Datos del Cliente y Métodos de Pago Específicos -->
+      <div class="px-3.5 py-2.5 bg-slate-50/50 border-b border-slate-100 space-y-2 text-xs">
+        
+        <!-- Selector de Métodos de Pago y Botón Pago Mixto -->
+        <div class="flex items-center space-x-1.5">
+          <div class="flex-1">
+            <select id="pos-payment-method" onchange="handlePaymentMethodChange()" class="w-full text-xs p-2 bg-white border border-slate-200 rounded-lg focus:ring-1 focus:ring-indigo-500 focus:outline-hidden font-bold text-slate-700">
+              <option value="Efectivo COP">💵 Efectivo COP</option>
+              <option value="Bancolombia">📱 Bancolombia</option>
+              <option value="Efectivo USD">💵 Efectivo USD</option>
+              <option value="Binance/USDT (Divisas)">🪙 Binance/USDT (Divisas)</option>
+              <option value="Pago Móvil VES">🇻🇪 Pago Móvil VES</option>
+            </select>
+          </div>
+
+          <!-- Botón Pago Mixto (Split Payment) -->
+          <button 
+            type="button" 
+            onclick="openSplitPaymentModal()" 
+            class="px-2.5 py-2 bg-amber-500 hover:bg-amber-600 text-white font-black rounded-lg text-xs transition flex items-center space-x-1 shrink-0 shadow-xs active:scale-95"
+            title="Dividir pago entre USD, VES y COP"
+          >
+            <i class="fas fa-layer-group text-xs"></i>
+            <span>Pago Mixto</span>
+          </button>
+        </div>
+
+        <!-- Indicador dinámico de requerimientos de pago -->
+        <div id="payment-requirement-badge" class="flex items-center justify-between text-[10px] text-slate-500 font-medium px-0.5">
+          <span id="payment-requirement-text">Efectivo: Datos del cliente opcionales</span>
+          <span id="payment-security-icon" class="text-emerald-600 font-bold"><i class="fas fa-money-bill-wave"></i> Venta libre</span>
+        </div>
+
+        <!-- Campos de Identificación de Cliente -->
+        <div class="space-y-1.5">
+          <div>
+            <div class="flex justify-between items-center mb-0.5">
+              <label for="pos-customer-name" class="text-[10px] font-bold text-slate-600">Nombre del Cliente <span id="req-customer-name" class="text-rose-500 font-black hidden">* Requerido</span></label>
+            </div>
+            <input 
+              type="text" 
+              id="pos-customer-name" 
+              placeholder="Cliente (ej: Juan Pérez o Cliente Promedio)" 
+              class="w-full text-xs p-2 bg-white border border-slate-200 rounded-lg focus:ring-1 focus:ring-indigo-500 focus:outline-hidden font-medium transition"
+            >
+          </div>
+
+          <div class="grid grid-cols-2 gap-1.5">
+            <div>
+              <div class="flex justify-between items-center mb-0.5">
+                <label for="pos-customer-doc" class="text-[10px] font-bold text-slate-600">Cédula / ID <span id="req-customer-doc" class="text-rose-500 font-black hidden">*</span></label>
+              </div>
+              <input 
+                type="text" 
+                id="pos-customer-doc" 
+                placeholder="V-12345678 / C.C." 
+                class="w-full text-xs p-2 bg-white border border-slate-200 rounded-lg focus:ring-1 focus:ring-indigo-500 focus:outline-hidden font-medium transition"
+              >
+            </div>
+
+            <div>
+              <div class="flex justify-between items-center mb-0.5">
+                <label for="pos-payment-reference" class="text-[10px] font-bold text-slate-600">Referencia <span id="req-payment-ref" class="text-rose-500 font-black hidden">*</span></label>
+              </div>
+              <input 
+                type="text" 
+                id="pos-payment-reference" 
+                placeholder="Ej: #948271" 
+                class="w-full text-xs p-2 bg-white border border-slate-200 rounded-lg focus:ring-1 focus:ring-indigo-500 focus:outline-hidden font-medium transition"
+              >
+            </div>
+          </div>
+        </div>
+
+        <!-- Indicador de Pago Mixto Activo -->
+        <div id="split-payment-badge" class="hidden p-2 bg-amber-50 border border-amber-200 rounded-lg text-[11px] text-amber-900 flex items-center justify-between">
+          <div class="flex items-center space-x-1.5 overflow-hidden">
+            <i class="fas fa-check-circle text-amber-600 shrink-0"></i>
+            <span id="split-payment-badge-text" class="font-black truncate">Mixto configurado</span>
+          </div>
+          <button onclick="cancelSplitPayment()" class="text-rose-500 hover:text-rose-700 ml-2 font-bold shrink-0 text-xs" title="Volver a método único">
+            <i class="fas fa-times"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Lista de Ítems en el Ticket -->
+      <div id="pos-items-list" class="flex-1 min-h-0 overflow-y-auto p-3 space-y-2">
+        <div id="pos-empty-state" class="text-center py-16 text-slate-400">
+          <i class="fas fa-barcode text-3xl mb-2 opacity-50"></i>
+          <p class="text-xs font-semibold">El ticket está vacío</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">Haz clic en los productos o búscalos para agregarlos.</p>
+        </div>
+      </div>
+
+      <!-- Resumen y Totales Multimoneda del Ticket -->
+      <div class="p-3.5 border-t border-slate-200 bg-slate-50/80 rounded-b-2xl space-y-2.5 shrink-0">
+        
+        <!-- Totales Simultáneos en las 3 Monedas -->
+        <div class="p-3 bg-white rounded-xl border border-slate-200/90 shadow-2xs space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-600 uppercase tracking-wider">Total a Cobrar (COP):</span>
+            <span id="pos-total-cop" class="text-lg sm:text-xl font-black text-indigo-700">0 COP</span>
+          </div>
+          
+          <div class="pt-1.5 border-t border-slate-100 flex items-center justify-between text-xs">
+            <div class="flex items-center space-x-1.5">
+              <span class="text-slate-500 font-semibold">En Dólares:</span>
+              <span id="pos-total-usd" class="font-extrabold text-emerald-600">$0.00</span>
+            </div>
+            <div class="flex items-center space-x-1.5">
+              <span class="text-slate-500 font-semibold">En Bolívares:</span>
+              <span id="pos-total-ves" class="font-extrabold text-blue-600">0 VES</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Calculador Rápido de Cambio / Vuelto (para cobro único) -->
+        <div id="single-change-container" class="flex items-center space-x-2 text-xs">
+          <div class="flex-1">
+            <input 
+              type="number" 
+              id="pos-amount-received" 
+              placeholder="Paga con... (Monto)" 
+              step="any"
+              class="w-full text-xs p-2 bg-white border border-slate-200 rounded-lg focus:ring-1 focus:ring-indigo-500 focus:outline-hidden font-semibold"
+            >
+          </div>
+          <div id="pos-change-display" class="px-2 py-2 bg-slate-200/60 rounded-lg text-slate-700 font-bold text-xs shrink-0">
+            Cambio: 0 COP
+          </div>
+        </div>
+
+        <!-- Botón de Generar Factura / Completar Venta -->
+        <button 
+          id="btn-complete-sale" 
+          onclick="completeSale()" 
+          disabled
+          class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-black rounded-xl text-sm shadow-md shadow-emerald-200 transition active:scale-[0.98] flex items-center justify-center space-x-2"
+        >
+          <i class="fas fa-check-circle text-base"></i>
+          <span>Generar Factura / Cobrar</span>
+        </button>
+
+      </div>
+
+    </div>
+
+  </div>
+
+</div>
+
+<!-- ============================================================== -->
+<!-- MODAL DE PAGO MIXTO (SPLIT PAYMENT EN USD + VES + COP)          -->
+<!-- ============================================================== -->
+<div id="split-payment-modal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+  <div class="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl animate-fade-in relative flex flex-col max-h-[90vh]">
+    
+    <!-- Header -->
+    <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-amber-50/70">
+      <div class="flex items-center space-x-2.5">
+        <div class="w-8 h-8 rounded-lg bg-amber-500 flex items-center justify-center text-white text-xs">
+          <i class="fas fa-layer-group"></i>
+        </div>
+        <div>
+          <h3 class="font-black text-slate-900 text-sm sm:text-base">Facturación Mixta (Split Payment)</h3>
+          <p class="text-[11px] text-slate-500">Combina pagos en Dólares, Bolívares y Pesos</p>
+        </div>
+      </div>
+      <button onclick="closeSplitPaymentModal()" class="w-8 h-8 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition">
+        <i class="fas fa-times text-sm"></i>
+      </button>
+    </div>
+
+    <!-- Contenido del Modal -->
+    <div class="p-4 sm:p-6 overflow-y-auto space-y-4 text-xs">
+      
+      <!-- Total a Pagar en Moneda Base -->
+      <div class="p-3 bg-slate-50 rounded-2xl border border-slate-200 flex justify-between items-center">
+        <div>
+          <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Total de la Factura:</span>
+          <span id="split-modal-total-cop" class="text-base sm:text-lg font-black text-slate-900">0 COP</span>
+        </div>
+        <div class="text-right text-[11px] font-semibold text-slate-500">
+          <div id="split-modal-total-usd" class="text-emerald-700 font-bold">$0.00 USD</div>
+          <div id="split-modal-total-ves" class="text-blue-700 font-bold">0 VES</div>
+        </div>
+      </div>
+
+      <!-- Inputs de Monedas Recibidas -->
+      <div class="space-y-3">
+        
+        <!-- 1. USD Recibido -->
+        <div class="p-3 bg-emerald-50/60 rounded-xl border border-emerald-200/80 space-y-1">
+          <div class="flex justify-between items-center font-bold text-emerald-900">
+            <label for="split-usd-input">💵 Recibe en Dólares (USD):</label>
+            <span class="text-[10px] text-emerald-700">Tasa: 1 USD = {{ "{:,.0f}".format(rates.usd_rate).replace(',', '.') }} COP</span>
+          </div>
+          <div class="flex items-center space-x-2">
+            <input 
+              type="number" 
+              id="split-usd-input" 
+              step="any" 
+              min="0" 
+              placeholder="0.00" 
+              class="flex-1 p-2 bg-white border border-emerald-300 rounded-lg font-bold text-slate-900 focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+              oninput="calculateSplitPayment()"
+            >
+            <span class="font-bold text-slate-600 text-xs shrink-0">USD</span>
+          </div>
+          <div id="split-usd-equiv" class="text-[10px] text-emerald-700 font-semibold text-right">
+            Equivale a: 0 COP
+          </div>
+        </div>
+
+        <!-- 2. VES Recibido -->
+        <div class="p-3 bg-blue-50/60 rounded-xl border border-blue-200/80 space-y-1">
+          <div class="flex justify-between items-center font-bold text-blue-900">
+            <label for="split-ves-input">🇻🇪 Recibe en Bolívares (VES):</label>
+            <span class="text-[10px] text-blue-700">Tasa: 1 VES = {{ "{:,.2f}".format(rates.ves_rate).replace('.', ',') }} COP</span>
+          </div>
+          <div class="flex items-center space-x-2">
+            <input 
+              type="number" 
+              id="split-ves-input" 
+              step="any" 
+              min="0" 
+              placeholder="0" 
+              class="flex-1 p-2 bg-white border border-blue-300 rounded-lg font-bold text-slate-900 focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
+              oninput="calculateSplitPayment()"
+            >
+            <span class="font-bold text-slate-600 text-xs shrink-0">VES</span>
+          </div>
+          <div id="split-ves-equiv" class="text-[10px] text-blue-700 font-semibold text-right">
+            Equivale a: 0 COP
+          </div>
+        </div>
+
+        <!-- 3. COP Recibido -->
+        <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
+          <div class="flex justify-between items-center font-bold text-slate-800">
+            <label for="split-cop-input">🇨🇴 Recibe en Pesos (COP):</label>
+            <span class="text-[10px] text-slate-500">Efectivo o Transferencia</span>
+          </div>
+          <div class="flex items-center space-x-2">
+            <input 
+              type="number" 
+              id="split-cop-input" 
+              step="any" 
+              min="0" 
+              placeholder="0" 
+              class="flex-1 p-2 bg-white border border-slate-300 rounded-lg font-bold text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+              oninput="calculateSplitPayment()"
+            >
+            <span class="font-bold text-slate-600 text-xs shrink-0">COP</span>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Caja de Balance en Tiempo Real -->
+      <div id="split-balance-box" class="p-3.5 rounded-xl border bg-slate-100 text-slate-700 space-y-1">
+        <div class="flex justify-between items-center font-bold">
+          <span>Total Pagado (en COP):</span>
+          <span id="split-total-entered-cop" class="font-black text-sm text-slate-900">0 COP</span>
+        </div>
+        <div class="flex justify-between items-center font-bold text-xs pt-1 border-t border-slate-200/80">
+          <span id="split-status-label">Estado:</span>
+          <span id="split-status-value" class="font-black">Falta ingresar pago</span>
+        </div>
+      </div>
+
+      <!-- Vista previa del Desglose que irá en la Factura -->
+      <div class="p-2.5 bg-slate-50 rounded-xl border border-slate-200 text-[11px] text-slate-600">
+        <span class="font-bold block text-slate-700 mb-0.5">Glosa para el recibo:</span>
+        <span id="split-preview-text" class="font-mono font-bold text-indigo-700">Mixto: $0 USD + 0 COP</span>
+      </div>
+
+    </div>
+
+    <!-- Botones de Acción -->
+    <div class="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end space-x-2">
+      <button type="button" onclick="closeSplitPaymentModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition">
+        Cancelar
+      </button>
+      <button 
+        type="button" 
+        id="btn-apply-split"
+        onclick="applySplitPayment()" 
+        disabled
+        class="px-5 py-2.5 bg-amber-500 hover:bg-amber-600 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-black rounded-xl text-xs transition shadow-sm"
+      >
+        Aplicar Pago Mixto
+      </button>
+    </div>
+
+  </div>
+</div>
+
+<!-- ============================================================== -->
+<!-- MODAL DE CONFIRMACIÓN DE VENTA (FLUJO EN DOS PASOS ANTIFRAUDE) -->
+<!-- ============================================================== -->
+<div id="modal-confirm-sale" class="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+  <div class="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl animate-fade-in relative flex flex-col max-h-[92vh]">
+    
+    <!-- Header -->
+    <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/90">
+      <div class="flex items-center space-x-2.5">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white text-sm shadow-md shadow-indigo-100">
+          <i class="fas fa-shield-halved"></i>
+        </div>
+        <div>
+          <h3 class="font-black text-slate-900 text-sm sm:text-base leading-tight">Confirmación de Venta</h3>
+          <p class="text-[11px] text-slate-500">Verificación estricta de cobro y datos</p>
+        </div>
+      </div>
+      <button onclick="closeConfirmSaleModal()" class="w-8 h-8 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition">
+        <i class="fas fa-times text-sm"></i>
+      </button>
+    </div>
+
+    <!-- Contenido del Resumen -->
+    <div class="p-4 sm:p-6 overflow-y-auto space-y-4 text-xs">
+      
+      <!-- Bloque de Montos y Cambio -->
+      <div class="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
+        <div class="flex justify-between items-baseline">
+          <span class="text-slate-500 font-semibold">Total a Cobrar:</span>
+          <span id="confirm-modal-total-cop" class="text-base font-black text-indigo-700">0 COP</span>
+        </div>
+        <div class="flex justify-between items-baseline text-[11px] text-slate-500 pt-1 border-t border-slate-200/60">
+          <span>Equivalente en Divisas:</span>
+          <span id="confirm-modal-equivs" class="font-bold text-slate-700">$0.00 USD | 0 VES</span>
+        </div>
+        <div class="flex justify-between items-baseline pt-1 border-t border-slate-200/60">
+          <span class="text-slate-600 font-semibold">Monto Recibido:</span>
+          <span id="confirm-modal-received" class="font-black text-slate-900">0 COP</span>
+        </div>
+        <div class="flex justify-between items-baseline pt-1 border-t border-slate-200/60">
+          <span class="font-bold text-slate-700">Cambio / Vuelto:</span>
+          <span id="confirm-modal-change" class="text-sm font-black text-emerald-700">0 COP</span>
+        </div>
+      </div>
+
+      <!-- Banner Dinámico de Validación Antifraude (Bloqueo o Aprobado) -->
+      <div id="confirm-modal-status-banner" class="p-3 rounded-xl border flex items-start space-x-2.5">
+        <!-- Renderizado dinámicamente con JS -->
+      </div>
+
+      <!-- Resumen de Datos de Pago y Cliente -->
+      <div class="p-3 bg-slate-50/70 rounded-xl border border-slate-200/70 space-y-1.5 text-[11px]">
+        <div class="flex justify-between">
+          <span class="text-slate-500">Método de Pago:</span>
+          <span id="confirm-modal-method" class="font-bold text-slate-800">Efectivo COP</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-500">Cliente:</span>
+          <span id="confirm-modal-customer" class="font-bold text-slate-800">Cliente Promedio</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-500">Cédula / Documento:</span>
+          <span id="confirm-modal-doc" class="font-bold text-slate-800">N/A</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-500">Referencia:</span>
+          <span id="confirm-modal-ref" class="font-bold text-slate-800">N/A - Efectivo</span>
+        </div>
+      </div>
+
+      <!-- Conteo de Productos -->
+      <div class="text-[11px] text-slate-500 flex justify-between items-center px-1">
+        <span>Ítems a descontar del stock:</span>
+        <span id="confirm-modal-items-count" class="font-bold text-slate-700">0 productos</span>
+      </div>
+
+    </div>
+
+    <!-- Botones de Acción del Modal -->
+    <div class="p-4 bg-slate-50 border-t border-slate-200 flex items-center space-x-2">
+      <button 
+        type="button" 
+        onclick="closeConfirmSaleModal()" 
+        class="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition"
+      >
+        Corregir / Volver
+      </button>
+      <button 
+        type="button" 
+        id="btn-confirm-checkout" 
+        onclick="doActualCheckout()" 
+        class="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-black rounded-xl text-xs shadow-md transition flex items-center justify-center space-x-1.5"
+      >
+        <i class="fas fa-check-circle"></i>
+        <span>Confirmar y Emitir</span>
+      </button>
+    </div>
+
+  </div>
+</div>
+
+<!-- ============================================================== -->
+<!-- Modal Emergente de Factura Completada / Impresión de Ticket    -->
+<!-- ============================================================== -->
+<div id="receipt-modal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+  <div class="bg-white rounded-3xl max-w-sm w-full overflow-hidden shadow-2xl animate-fade-in relative flex flex-col max-h-[90vh]">
+    
+    <!-- Botón Cerrar -->
+    <button onclick="closeReceiptModal()" class="absolute top-3 right-3 text-slate-400 hover:text-slate-700 p-1.5 text-base z-10">
+      <i class="fas fa-times"></i>
+    </button>
+
+    <!-- Contenido del Ticket Impreso (Estilo térmico limpio) -->
+    <div id="printable-receipt" class="p-6 overflow-y-auto space-y-4 font-mono text-xs text-slate-800">
+      
+      <div class="text-center space-y-1 pb-3 border-b border-dashed border-slate-300">
+        <h2 class="text-base font-black uppercase text-slate-900 tracking-tight">{{ settings.store_name }}</h2>
+        <p class="text-[10px] text-slate-500">{{ settings.store_address }}</p>
+        <p class="text-[10px] text-slate-500">WhatsApp: {{ settings.whatsapp_number }}</p>
+        <div class="pt-2">
+          <span id="receipt-invoice-num" class="font-bold text-slate-900 bg-slate-100 px-2.5 py-0.5 rounded text-[11px]">FAC-0000</span>
+        </div>
+        <p id="receipt-date" class="text-[10px] text-slate-400 mt-0.5">2026-10-12 12:00:00</p>
+      </div>
+
+      <!-- Datos del Cliente y Cajero -->
+      <div class="text-[11px] space-y-0.5 border-b border-dashed border-slate-300 pb-2">
+        <div class="flex justify-between">
+          <span class="text-slate-500">Cajero:</span>
+          <span id="receipt-cashier" class="font-bold text-slate-800">Cajero</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-500">Cliente:</span>
+          <span id="receipt-customer" class="font-bold text-slate-800">Cliente General</span>
+        </div>
+        <div class="flex justify-between items-baseline">
+          <span class="text-slate-500 shrink-0 mr-2">Método de Pago:</span>
+          <span id="receipt-payment" class="font-bold text-slate-800 text-right">Efectivo COP</span>
+        </div>
+      </div>
+
+      <!-- Ítems -->
+      <div class="space-y-1.5 border-b border-dashed border-slate-300 pb-3" id="receipt-items-container">
+        <!-- Renderizado dinámico -->
+      </div>
+
+      <!-- Totales Multimoneda del Ticket -->
+      <div class="space-y-1 text-[11px] pt-1">
+        <div class="flex justify-between font-black text-sm text-slate-900">
+          <span>TOTAL COP:</span>
+          <span id="receipt-total-cop">0 COP</span>
+        </div>
+        <div class="flex justify-between font-bold text-emerald-700">
+          <span>TOTAL USD:</span>
+          <span id="receipt-total-usd">$0.00</span>
+        </div>
+        <div class="flex justify-between font-bold text-blue-700">
+          <span>TOTAL VES:</span>
+          <span id="receipt-total-ves">0 VES</span>
+        </div>
+      </div>
+
+      <!-- Tasas Usadas -->
+      <div class="text-[10px] text-slate-400 text-center pt-2 border-t border-dashed border-slate-300">
+        <p id="receipt-rates-info">Tasas aplicadas: 1 USD = 0 COP | 1 VES = 0 COP</p>
+        <p class="mt-2 font-bold text-slate-700">¡Gracias por su compra!</p>
+      </div>
+
+    </div>
+
+    <!-- Botones de Acción del Modal -->
+    <div class="p-4 bg-slate-50 border-t border-slate-200 flex items-center space-x-2">
+      <button onclick="printReceipt()" class="flex-1 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs flex items-center justify-center space-x-1.5 transition">
+        <i class="fas fa-print"></i>
+        <span>Imprimir Ticket</span>
+      </button>
+      <button onclick="closeReceiptModal()" class="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs flex items-center justify-center space-x-1.5 transition">
+        <i class="fas fa-plus"></i>
+        <span>Nueva Venta</span>
+      </button>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  // Variables y Estado del Punto de Venta
+  const POS_RATES = {
+    usd_rate: {{ rates.usd_rate }},
+    ves_rate: {{ rates.ves_rate }},
+    bcv_rate: {{ rates.bcv_rate or 0 }}
+  };
+
+  // Catálogo completo de productos para escaneo ultrarrápido con pistola de código de barras
+  const ALL_POS_PRODUCTS = {{ products|tojson }};
+
+  let posCart = [];
+  let splitPaymentData = null; // null si es cobro normal, objeto si es Pago Mixto activo
+
+  // 1. Agregar al Ticket POS
+  function addToPosCart(product) {
+    const existing = posCart.find(i => i.product_id === product.id);
+    if (existing) {
+      existing.quantity += 1;
+      existing.subtotal_cop = existing.quantity * existing.price_cop;
+    } else {
+      posCart.push({
+        product_id: product.id,
+        product_name: product.name,
+        price_cop: parseFloat(product.price),
+        quantity: 1,
+        subtotal_cop: parseFloat(product.price)
+      });
+    }
+    updatePosUI();
+  }
+
+  // 2. Modificar cantidad en Ticket
+  function changePosQty(index, delta) {
+    if (posCart[index]) {
+      posCart[index].quantity += delta;
+      if (posCart[index].quantity <= 0) {
+        posCart.splice(index, 1);
+      } else {
+        posCart[index].subtotal_cop = posCart[index].quantity * posCart[index].price_cop;
+      }
+      updatePosUI();
+    }
+  }
+
+  function removePosItem(index) {
+    posCart.splice(index, 1);
+    updatePosUI();
+  }
+
+  function clearPosCart() {
+    posCart = [];
+    document.getElementById('pos-amount-received').value = '';
+    cancelSplitPayment();
+    updatePosUI();
+  }
+
+  // 3. Actualizar Interfaz del POS
+  function updatePosUI() {
+    const list = document.getElementById('pos-items-list');
+    const itemsCount = document.getElementById('pos-items-count');
+    const completeBtn = document.getElementById('btn-complete-sale');
+
+    const totalCopEl = document.getElementById('pos-total-cop');
+    const totalUsdEl = document.getElementById('pos-total-usd');
+    const totalVesEl = document.getElementById('pos-total-ves');
+
+    const totalQty = posCart.reduce((sum, i) => sum + i.quantity, 0);
+    const totalCop = posCart.reduce((sum, i) => sum + i.subtotal_cop, 0);
+
+    const totalUsd = POS_RATES.usd_rate > 0 ? (totalCop / POS_RATES.usd_rate) : 0;
+    const totalVes = POS_RATES.ves_rate > 0 ? (totalCop / POS_RATES.ves_rate) : 0;
+
+    itemsCount.textContent = `${totalQty} items`;
+
+    if (posCart.length === 0) {
+      list.innerHTML = `
+        <div id="pos-empty-state" class="text-center py-16 text-slate-400">
+          <i class="fas fa-barcode text-3xl mb-2 opacity-50"></i>
+          <p class="text-xs font-semibold">El ticket está vacío</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">Haz clic en los productos o búscalos para agregarlos.</p>
+        </div>
+      `;
+      completeBtn.disabled = true;
+      totalCopEl.textContent = '0 COP';
+      totalUsdEl.textContent = '$0.00';
+      totalVesEl.textContent = '0 VES';
+      calculateChange();
+      return;
+    }
+
+    completeBtn.disabled = false;
+
+    // Formatear Totales
+    totalCopEl.textContent = new Intl.NumberFormat('es-CO').format(totalCop) + ' COP';
+    totalUsdEl.textContent = '$' + totalUsd.toFixed(2);
+    totalVesEl.textContent = new Intl.NumberFormat('es-VE', { maximumFractionDigits: 0 }).format(totalVes) + ' VES';
+
+    // Renderizar Ítems
+    list.innerHTML = posCart.map((item, idx) => {
+      const itemUsd = POS_RATES.usd_rate > 0 ? (item.subtotal_cop / POS_RATES.usd_rate).toFixed(2) : '0';
+      return `
+        <div class="flex items-center justify-between p-2.5 bg-slate-50 hover:bg-slate-100/80 rounded-xl border border-slate-200/80 text-xs transition">
+          <div class="flex-1 pr-2">
+            <h4 class="font-bold text-slate-800 line-clamp-1">${item.product_name}</h4>
+            <div class="flex items-center space-x-2 text-[10px] text-slate-500 mt-0.5 font-semibold">
+              <span>${new Intl.NumberFormat('es-CO').format(item.price_cop)} COP c/u</span>
+              <span class="text-slate-300">•</span>
+              <span class="text-emerald-600">$${itemUsd}</span>
+            </div>
+          </div>
+
+          <div class="flex items-center space-x-2 shrink-0">
+            <div class="flex items-center space-x-1 bg-white rounded-lg border border-slate-200 p-0.5">
+              <button onclick="changePosQty(${idx}, -1)" class="w-5 h-5 rounded flex items-center justify-center font-bold text-slate-600 hover:bg-slate-100">-</button>
+              <span class="px-1.5 font-black text-xs text-slate-900">${item.quantity}</span>
+              <button onclick="changePosQty(${idx}, 1)" class="w-5 h-5 rounded flex items-center justify-center font-bold text-slate-600 hover:bg-slate-100">+</button>
+            </div>
+
+            <div class="text-right min-w-[70px]">
+              <span class="font-black text-slate-900 block leading-tight">${new Intl.NumberFormat('es-CO').format(item.subtotal_cop)} COP</span>
+            </div>
+
+            <button onclick="removePosItem(${idx})" class="text-slate-400 hover:text-rose-500 p-1" title="Eliminar ítem">
+              <i class="fas fa-trash-alt text-xs"></i>
+            </button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    calculateChange();
+  }
+
+  // 4. Cálculo de Cambio en Cobro Simple
+  function calculateChange() {
+    if (splitPaymentData) return; // Si hay pago mixto activo, el cambio lo maneja el pago mixto
+
+    const received = parseFloat(document.getElementById('pos-amount-received').value) || 0;
+    const totalCop = posCart.reduce((sum, i) => sum + i.subtotal_cop, 0);
+    const method = document.getElementById('pos-payment-method').value;
+    const display = document.getElementById('pos-change-display');
+
+    if (received <= 0) {
+      display.textContent = 'Cambio: 0 COP';
+      display.className = 'px-2 py-2 bg-slate-200/60 rounded-lg text-slate-700 font-bold text-xs shrink-0';
+      return;
+    }
+
+    if (method.includes('USD')) {
+      const totalUsd = POS_RATES.usd_rate > 0 ? (totalCop / POS_RATES.usd_rate) : 0;
+      const changeUsd = received - totalUsd;
+      if (changeUsd >= 0) {
+        display.textContent = `Cambio: $${changeUsd.toFixed(2)} USD`;
+        display.className = 'px-2 py-2 bg-emerald-100 text-emerald-800 rounded-lg font-bold text-xs shrink-0';
+      } else {
+        display.textContent = `Falta: $${Math.abs(changeUsd).toFixed(2)} USD`;
+        display.className = 'px-2 py-2 bg-rose-100 text-rose-800 rounded-lg font-bold text-xs shrink-0';
+      }
+    } else if (method.includes('VES')) {
+      const totalVes = POS_RATES.ves_rate > 0 ? (totalCop / POS_RATES.ves_rate) : 0;
+      const changeVes = received - totalVes;
+      if (changeVes >= 0) {
+        display.textContent = `Cambio: ${new Intl.NumberFormat('es-VE', { maximumFractionDigits: 0 }).format(changeVes)} VES`;
+        display.className = 'px-2 py-2 bg-emerald-100 text-emerald-800 rounded-lg font-bold text-xs shrink-0';
+      } else {
+        display.textContent = `Falta: ${new Intl.NumberFormat('es-VE', { maximumFractionDigits: 0 }).format(Math.abs(changeVes))} VES`;
+        display.className = 'px-2 py-2 bg-rose-100 text-rose-800 rounded-lg font-bold text-xs shrink-0';
+      }
+    } else {
+      const changeCop = received - totalCop;
+      if (changeCop >= 0) {
+        display.textContent = `Cambio: ${new Intl.NumberFormat('es-CO').format(changeCop)} COP`;
+        display.className = 'px-2 py-2 bg-emerald-100 text-emerald-800 rounded-lg font-bold text-xs shrink-0';
+      } else {
+        display.textContent = `Falta: ${new Intl.NumberFormat('es-CO').format(Math.abs(changeCop))} COP`;
+        display.className = 'px-2 py-2 bg-rose-100 text-rose-800 rounded-lg font-bold text-xs shrink-0';
+      }
+    }
+  }
+
+  function handlePaymentMethodChange() {
+    const method = document.getElementById('pos-payment-method').value;
+    const isDigital = ['bancolombia', 'binance', 'pago móvil', 'pago movil'].some(k => method.toLowerCase().includes(k));
+
+    const reqCustName = document.getElementById('req-customer-name');
+    const reqCustDoc = document.getElementById('req-customer-doc');
+    const reqPayRef = document.getElementById('req-payment-ref');
+    const badgeText = document.getElementById('payment-requirement-text');
+    const badgeIcon = document.getElementById('payment-security-icon');
+    const inputName = document.getElementById('pos-customer-name');
+    const inputDoc = document.getElementById('pos-customer-doc');
+    const inputRef = document.getElementById('pos-payment-reference');
+
+    if (isDigital) {
+      if (reqCustName) reqCustName.classList.remove('hidden');
+      if (reqCustDoc) reqCustDoc.classList.remove('hidden');
+      if (reqPayRef) reqPayRef.classList.remove('hidden');
+      if (badgeText) badgeText.textContent = `Pago Digital (${method}): Nombre, Cédula y Referencia requeridos.`;
+      if (badgeIcon) badgeIcon.innerHTML = `<span class="text-rose-600 font-bold"><i class="fas fa-lock"></i> Verificación estricta</span>`;
+      inputName.placeholder = 'Nombre completo del pagador (Requerido)';
+      inputDoc.placeholder = 'Cédula / ID (Requerido)';
+      inputRef.placeholder = 'N° de Referencia / Comprobante (Requerido)';
+      inputName.classList.add('border-indigo-300');
+      inputDoc.classList.add('border-indigo-300');
+      inputRef.classList.add('border-indigo-300');
+    } else {
+      if (reqCustName) reqCustName.classList.add('hidden');
+      if (reqCustDoc) reqCustDoc.classList.add('hidden');
+      if (reqPayRef) reqPayRef.classList.add('hidden');
+      if (badgeText) badgeText.textContent = `Efectivo: Datos del cliente opcionales (Cliente Promedio por defecto)`;
+      if (badgeIcon) badgeIcon.innerHTML = `<span class="text-emerald-600 font-bold"><i class="fas fa-money-bill-wave"></i> Venta libre</span>`;
+      inputName.placeholder = 'Cliente (ej: Juan Pérez o Cliente Promedio)';
+      inputDoc.placeholder = 'V-12345678 / C.C. (Opcional)';
+      inputRef.placeholder = 'Referencia (Opcional)';
+      inputName.classList.remove('border-indigo-300');
+      inputDoc.classList.remove('border-indigo-300');
+      inputRef.classList.remove('border-indigo-300');
+    }
+
+    calculateChange();
+  }
+
+  document.getElementById('pos-amount-received').addEventListener('input', calculateChange);
+  document.getElementById('pos-payment-method').addEventListener('change', handlePaymentMethodChange);
+  handlePaymentMethodChange();
+
+  // ==============================================================
+  // 5. MÓDULO DE PAGO MIXTO (SPLIT PAYMENT)
+  // ==============================================================
+  function openSplitPaymentModal() {
+    if (posCart.length === 0) {
+      alert('Primero agrega productos al ticket para usar Pago Mixto.');
+      return;
+    }
+
+    const totalCop = posCart.reduce((sum, i) => sum + i.subtotal_cop, 0);
+    const totalUsd = POS_RATES.usd_rate > 0 ? (totalCop / POS_RATES.usd_rate) : 0;
+    const totalVes = POS_RATES.ves_rate > 0 ? (totalCop / POS_RATES.ves_rate) : 0;
+
+    document.getElementById('split-modal-total-cop').textContent = new Intl.NumberFormat('es-CO').format(totalCop) + ' COP';
+    document.getElementById('split-modal-total-usd').textContent = '$' + totalUsd.toFixed(2) + ' USD';
+    document.getElementById('split-modal-total-ves').textContent = new Intl.NumberFormat('es-VE', { maximumFractionDigits: 0 }).format(totalVes) + ' VES';
+
+    // Si ya había datos previos de split
+    if (splitPaymentData) {
+      document.getElementById('split-usd-input').value = splitPaymentData.usd || '';
+      document.getElementById('split-ves-input').value = splitPaymentData.ves || '';
+      document.getElementById('split-cop-input').value = splitPaymentData.cop || '';
+    }
+
+    calculateSplitPayment();
+    document.getElementById('split-payment-modal').classList.remove('hidden');
+    document.getElementById('split-usd-input').focus();
+  }
+
+  function closeSplitPaymentModal() {
+    document.getElementById('split-payment-modal').classList.add('hidden');
+  }
+
+  function calculateSplitPayment() {
+    const totalCop = posCart.reduce((sum, i) => sum + i.subtotal_cop, 0);
+
+    const usdVal = parseFloat(document.getElementById('split-usd-input').value) || 0;
+    const vesVal = parseFloat(document.getElementById('split-ves-input').value) || 0;
+    const copVal = parseFloat(document.getElementById('split-cop-input').value) || 0;
+
+    // Aportes en COP calculados con las tasas manuales del día
+    const aporteUsdCop = usdVal * POS_RATES.usd_rate;
+    const aporteVesCop = vesVal * POS_RATES.ves_rate;
+    const aporteCopTotal = copVal;
+
+    document.getElementById('split-usd-equiv').textContent = `Equivale a: ${new Intl.NumberFormat('es-CO').format(aporteUsdCop)} COP`;
+    document.getElementById('split-ves-equiv').textContent = `Equivale a: ${new Intl.NumberFormat('es-CO').format(aporteVesCop)} COP`;
+
+    const totalEnteredCop = aporteUsdCop + aporteVesCop + aporteCopTotal;
+    const diffCop = totalEnteredCop - totalCop;
+
+    document.getElementById('split-total-entered-cop').textContent = new Intl.NumberFormat('es-CO').format(totalEnteredCop) + ' COP';
+
+    const balanceBox = document.getElementById('split-balance-box');
+    const statusLabel = document.getElementById('split-status-label');
+    const statusValue = document.getElementById('split-status-value');
+    const applyBtn = document.getElementById('btn-apply-split');
+
+    if (totalEnteredCop <= 0) {
+      statusLabel.textContent = 'Estado:';
+      statusValue.textContent = 'Ingresa los montos recibidos';
+      balanceBox.className = 'p-3.5 rounded-xl border bg-slate-100 text-slate-700 space-y-1';
+      applyBtn.disabled = true;
+    } else if (diffCop < 0) {
+      const faltaCop = Math.abs(diffCop);
+      const faltaUsd = POS_RATES.usd_rate > 0 ? (faltaCop / POS_RATES.usd_rate) : 0;
+      statusLabel.textContent = 'Faltante:';
+      statusValue.textContent = `${new Intl.NumberFormat('es-CO').format(faltaCop)} COP (≈ $${faltaUsd.toFixed(2)} USD)`;
+      balanceBox.className = 'p-3.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-800 space-y-1';
+      applyBtn.disabled = true;
+    } else {
+      applyBtn.disabled = false;
+      if (diffCop === 0) {
+        statusLabel.textContent = 'Estado:';
+        statusValue.textContent = '¡Pago Exacto Cubierto!';
+        balanceBox.className = 'p-3.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 space-y-1';
+      } else {
+        statusLabel.textContent = 'Cambio / Vuelto:';
+        statusValue.textContent = `${new Intl.NumberFormat('es-CO').format(diffCop)} COP`;
+        balanceBox.className = 'p-3.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 space-y-1';
+      }
+    }
+
+    // Construcción del desglose para la factura
+    let parts = [];
+    if (usdVal > 0) parts.push(`$${usdVal.toFixed(2)} USD`);
+    if (vesVal > 0) parts.push(`${new Intl.NumberFormat('es-VE', { maximumFractionDigits: 0 }).format(vesVal)} VES`);
+    if (copVal > 0) parts.push(`${new Intl.NumberFormat('es-CO').format(copVal)} COP`);
+
+    const summaryText = parts.length > 0 ? `Mixto: ${parts.join(' + ')}` : 'Mixto: sin especificar';
+    document.getElementById('split-preview-text').textContent = summaryText;
+
+    return {
+      totalEnteredCop,
+      diffCop,
+      usd: usdVal,
+      ves: vesVal,
+      cop: copVal,
+      summaryText
+    };
+  }
+
+  function applySplitPayment() {
+    const calc = calculateSplitPayment();
+    if (calc.diffCop < 0) {
+      alert('El monto ingresado no cubre el total de la factura.');
+      return;
+    }
+
+    splitPaymentData = calc;
+
+    // Mostrar el badge en la interfaz de caja
+    const badge = document.getElementById('split-payment-badge');
+    const badgeText = document.getElementById('split-payment-badge-text');
+    const changeContainer = document.getElementById('single-change-container');
+
+    badgeText.textContent = calc.summaryText;
+    badge.classList.remove('hidden');
+
+    if (changeContainer) changeContainer.classList.add('hidden');
+
+    closeSplitPaymentModal();
+  }
+
+  function cancelSplitPayment() {
+    splitPaymentData = null;
+    const badge = document.getElementById('split-payment-badge');
+    const changeContainer = document.getElementById('single-change-container');
+
+    if (badge) badge.classList.add('hidden');
+    if (changeContainer) changeContainer.classList.remove('hidden');
+
+    document.getElementById('split-usd-input').value = '';
+    document.getElementById('split-ves-input').value = '';
+    document.getElementById('split-cop-input').value = '';
+
+    calculateChange();
+  }
+
+  // ==============================================================
+  // 6. COMPLETAR VENTA / FACTURA EN CAJA (FLUJO EN DOS PASOS)
+  // ==============================================================
+  let pendingCheckoutData = null;
+
+  function completeSale() {
+    if (posCart.length === 0) {
+      alert('Agrega al menos un producto al ticket.');
+      return;
+    }
+
+    // Método de pago: si hay split activo, se toma el desglose; si no, el select
+    const isSplit = Boolean(splitPaymentData);
+    const methodString = isSplit 
+      ? splitPaymentData.summaryText 
+      : document.getElementById('pos-payment-method').value;
+
+    const isDigital = ['bancolombia', 'binance', 'pago móvil', 'pago movil'].some(k => methodString.toLowerCase().includes(k));
+
+    let custName = document.getElementById('pos-customer-name').value.trim();
+    let custDoc = document.getElementById('pos-customer-doc').value.trim();
+    let payRef = document.getElementById('pos-payment-reference').value.trim();
+
+    // Validación estricta en frontend si es pago digital / bancario
+    if (isDigital) {
+      if (!custName || custName === 'Cliente General' || custName === 'Cliente Promedio') {
+        alert('Para pagos bancarios o digitales (' + methodString + '), el Nombre del Cliente es obligatorio.');
+        document.getElementById('pos-customer-name').focus();
+        return;
+      }
+      if (!custDoc) {
+        alert('Para pagos bancarios o digitales (' + methodString + '), la Cédula / Documento de Identidad es obligatoria.');
+        document.getElementById('pos-customer-doc').focus();
+        return;
+      }
+      if (!payRef) {
+        alert('Para pagos bancarios o digitales (' + methodString + '), el Número de Referencia o Comprobante es obligatorio.');
+        document.getElementById('pos-payment-reference').focus();
+        return;
+      }
+    } else {
+      // Valores por defecto seguros para efectivo
+      if (!custName) custName = 'Cliente Promedio';
+      if (!custDoc) custDoc = 'N/A';
+      if (!payRef) payRef = 'N/A - Efectivo';
+    }
+
+    // Cálculos de Totales y Recibido
+    const totalCop = posCart.reduce((sum, i) => sum + i.subtotal_cop, 0);
+    const totalUsd = POS_RATES.usd_rate > 0 ? (totalCop / POS_RATES.usd_rate) : 0;
+    const totalVes = POS_RATES.ves_rate > 0 ? (totalCop / POS_RATES.ves_rate) : 0;
+
+    let receivedCop = 0;
+    let receivedDisplayStr = '';
+    let changeCop = 0;
+    let changeDisplayStr = '';
+    let isSufficient = false;
+
+    if (isSplit) {
+      receivedCop = splitPaymentData.totalEnteredCop;
+      changeCop = receivedCop - totalCop;
+      receivedDisplayStr = new Intl.NumberFormat('es-CO').format(receivedCop) + ' COP (' + splitPaymentData.summaryText + ')';
+      isSufficient = changeCop >= -0.01;
+      if (changeCop >= 0) {
+        changeDisplayStr = new Intl.NumberFormat('es-CO').format(changeCop) + ' COP';
+      } else {
+        changeDisplayStr = 'Faltan ' + new Intl.NumberFormat('es-CO').format(Math.abs(changeCop)) + ' COP';
+      }
+    } else {
+      const rawRec = parseFloat(document.getElementById('pos-amount-received').value);
+      if (methodString.includes('USD')) {
+        const receivedUsd = isNaN(rawRec) || rawRec <= 0 ? totalUsd : rawRec;
+        receivedCop = receivedUsd * POS_RATES.usd_rate;
+        const changeUsd = receivedUsd - totalUsd;
+        changeCop = changeUsd * POS_RATES.usd_rate;
+        isSufficient = changeUsd >= -0.001;
+        receivedDisplayStr = '$' + receivedUsd.toFixed(2) + ' USD (≈ ' + new Intl.NumberFormat('es-CO').format(receivedCop) + ' COP)';
+        if (changeUsd >= 0) {
+          changeDisplayStr = '$' + changeUsd.toFixed(2) + ' USD (≈ ' + new Intl.NumberFormat('es-CO').format(changeCop) + ' COP)';
+        } else {
+          changeDisplayStr = 'Faltan $' + Math.abs(changeUsd).toFixed(2) + ' USD';
+        }
+      } else if (methodString.includes('VES')) {
+        const receivedVes = isNaN(rawRec) || rawRec <= 0 ? totalVes : rawRec;
+        receivedCop = receivedVes * POS_RATES.ves_rate;
+        const changeVes = receivedVes - totalVes;
+        changeCop = changeVes * POS_RATES.ves_rate;
+        isSufficient = changeVes >= -0.01;
+        receivedDisplayStr = new Intl.NumberFormat('es-VE', { maximumFractionDigits: 0 }).format(receivedVes) + ' VES (≈ ' + new Intl.NumberFormat('es-CO').format(receivedCop) + ' COP)';
+        if (changeVes >= 0) {
+          changeDisplayStr = new Intl.NumberFormat('es-VE', { maximumFractionDigits: 0 }).format(changeVes) + ' VES';
+        } else {
+          changeDisplayStr = 'Faltan ' + new Intl.NumberFormat('es-VE', { maximumFractionDigits: 0 }).format(Math.abs(changeVes)) + ' VES';
+        }
+      } else {
+        // Efectivo COP o Bancos (si no especificó monto recibido en banco, asume pago exacto)
+        receivedCop = isNaN(rawRec) || rawRec <= 0 ? (isDigital ? totalCop : 0) : rawRec;
+        changeCop = receivedCop - totalCop;
+        isSufficient = receivedCop >= (totalCop - 0.01);
+        receivedDisplayStr = new Intl.NumberFormat('es-CO').format(receivedCop) + ' COP';
+        if (changeCop >= 0) {
+          changeDisplayStr = new Intl.NumberFormat('es-CO').format(changeCop) + ' COP';
+        } else {
+          changeDisplayStr = 'Faltan ' + new Intl.NumberFormat('es-CO').format(Math.abs(changeCop)) + ' COP';
+        }
+      }
+    }
+
+    pendingCheckoutData = {
+      customer_name: custName,
+      customer_id_doc: custDoc,
+      payment_reference: payRef,
+      payment_method: methodString,
+      amount_received: receivedCop,
+      change_due: Math.max(0, changeCop),
+      items: posCart
+    };
+
+    // Población de datos en el Modal de Confirmación
+    document.getElementById('confirm-modal-total-cop').textContent = new Intl.NumberFormat('es-CO').format(totalCop) + ' COP';
+    document.getElementById('confirm-modal-equivs').textContent = `$${totalUsd.toFixed(2)} USD | ${new Intl.NumberFormat('es-VE', { maximumFractionDigits: 0 }).format(totalVes)} VES`;
+    document.getElementById('confirm-modal-received').textContent = receivedDisplayStr;
+    document.getElementById('confirm-modal-change').textContent = changeDisplayStr;
+    document.getElementById('confirm-modal-method').textContent = methodString;
+    document.getElementById('confirm-modal-customer').textContent = custName;
+    document.getElementById('confirm-modal-doc').textContent = custDoc;
+    document.getElementById('confirm-modal-ref').textContent = payRef;
+
+    const totalQty = posCart.reduce((sum, i) => sum + i.quantity, 0);
+    document.getElementById('confirm-modal-items-count').textContent = `${totalQty} unidades (${posCart.length} productos distintos)`;
+
+    const banner = document.getElementById('confirm-modal-status-banner');
+    const confirmBtn = document.getElementById('btn-confirm-checkout');
+
+    if (!isSufficient) {
+      banner.className = 'p-3 rounded-xl border border-rose-300 bg-rose-50 text-rose-800 flex items-start space-x-2.5';
+      banner.innerHTML = `
+        <i class="fas fa-ban text-rose-600 text-sm mt-0.5 shrink-0"></i>
+        <div class="text-[11px] leading-tight">
+          <strong class="block font-bold">Monto insuficiente:</strong>
+          El cliente aún no cubre el total de la venta. Debes ingresar el pago completo para poder emitir la factura.
+        </div>
+      `;
+      confirmBtn.disabled = true;
+    } else {
+      banner.className = 'p-3 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 flex items-start space-x-2.5';
+      banner.innerHTML = `
+        <i class="fas fa-check-circle text-emerald-600 text-sm mt-0.5 shrink-0"></i>
+        <div class="text-[11px] leading-tight">
+          <strong class="block font-bold">Cobro Verificado:</strong>
+          Monto recibido cubre la venta. Cambio a entregar: <strong>${changeDisplayStr}</strong>.
+        </div>
+      `;
+      confirmBtn.disabled = false;
+    }
+
+    document.getElementById('modal-confirm-sale').classList.remove('hidden');
+  }
+
+  function closeConfirmSaleModal() {
+    document.getElementById('modal-confirm-sale').classList.add('hidden');
+  }
+
+  async function doActualCheckout() {
+    if (!pendingCheckoutData) return;
+
+    const btn = document.getElementById('btn-confirm-checkout');
+    btn.disabled = true;
+    btn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> <span>Facturando...</span>`;
+
+    // Asignar ID offline único para trazabilidad y deduplicación
+    const offlineId = 'OFFLINE-' + Date.now() + '-' + Math.floor(Math.random() * 10000);
+    pendingCheckoutData.offline_id = offlineId;
+
+    let networkFailed = false;
+    let serverData = null;
+
+    try {
+      // AbortController con timeout de 4.5 segundos para no congelar la caja
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 4500);
+
+      const res = await fetch('/api/pos/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(pendingCheckoutData),
+        signal: controller.signal
+      });
+      clearTimeout(timeoutId);
+
+      if (res.ok) {
+        serverData = await res.json();
+      } else if (res.status >= 500) {
+        // Caída o reinicio del backend
+        networkFailed = true;
+      } else {
+        // Error de validación de negocio (400, etc.)
+        const errJson = await res.json();
+        alert('Error al registrar la venta: ' + (errJson.error || 'Verifique los datos'));
+        btn.disabled = false;
+        btn.innerHTML = `<i class="fas fa-check-circle"></i> <span>Confirmar y Emitir</span>`;
+        return;
+      }
+    } catch (err) {
+      // Falla de red: servidor inalcanzable, timeout o cable desconectado
+      console.warn('[Offline Engine] Falla de red interceptada:', err.message);
+      networkFailed = true;
+    }
+
+    if (networkFailed || !serverData || !serverData.success) {
+      // 1. Guardar factura en cola de persistencia local (localStorage)
+      savePendingInvoice(pendingCheckoutData);
+
+      // 2. Notificación visual no intrusiva
+      showOfflineToast("⚠️ Conexión perdida. Factura guardada en cola local.");
+
+      // 3. Crear representación de factura para emitir ticket de inmediato sin detener la fila
+      const tempFolio = 'PEND-' + Date.now().toString().slice(-6);
+      const offlineSale = {
+        invoice_number: `${tempFolio} (COLA OFFLINE)`,
+        created_at: new Date().toLocaleTimeString('es-CO') + ' ' + new Date().toLocaleDateString('es-CO'),
+        customer_name: pendingCheckoutData.customer_name || 'Cliente Promedio',
+        customer_id_doc: pendingCheckoutData.customer_id_doc || 'N/A',
+        payment_method: pendingCheckoutData.payment_method + ' (Pendiente Sync)',
+        payment_reference: pendingCheckoutData.payment_reference || 'N/A - Offline',
+        total_cop: pendingCheckoutData.items.reduce((s, i) => s + i.subtotal_cop, 0),
+        total_usd: POS_RATES.usd_rate > 0 ? (pendingCheckoutData.items.reduce((s, i) => s + i.subtotal_cop, 0) / POS_RATES.usd_rate) : 0,
+        total_ves: POS_RATES.ves_rate > 0 ? (pendingCheckoutData.items.reduce((s, i) => s + i.subtotal_cop, 0) / POS_RATES.ves_rate) : 0,
+        rates: { usd_rate: POS_RATES.usd_rate, ves_rate: POS_RATES.ves_rate }
+      };
+
+      closeConfirmSaleModal();
+      showReceipt(offlineSale, pendingCheckoutData.items, pendingCheckoutData.payment_method);
+      clearPosCart();
+      pendingCheckoutData = null;
+      updateOfflineUI();
+
+      btn.disabled = false;
+      btn.innerHTML = `<i class="fas fa-check-circle"></i> <span>Confirmar y Emitir</span>`;
+      return;
+    }
+
+    // Flujo normal online exitoso
+    closeConfirmSaleModal();
+    showReceipt(serverData.sale, pendingCheckoutData.items, pendingCheckoutData.payment_method);
+    clearPosCart();
+    pendingCheckoutData = null;
+    btn.disabled = false;
+    btn.innerHTML = `<i class="fas fa-check-circle"></i> <span>Confirmar y Emitir</span>`;
+  }
+
+  // 7. Mostrar Modal de Factura Final
+  let currentReceiptSale = null;
+  let currentReceiptItems = [];
+
+  function showReceipt(sale, items, methodString) {
+    currentReceiptSale = sale;
+    currentReceiptItems = items;
+
+    document.getElementById('receipt-invoice-num').textContent = sale.invoice_number;
+    document.getElementById('receipt-date').textContent = sale.created_at;
+    document.getElementById('receipt-cashier').textContent = '{{ session.get("user_name", "Cajero") }}';
+
+    let custInfo = sale.customer_name || 'Cliente Promedio';
+    if (sale.customer_id_doc && sale.customer_id_doc !== 'N/A') {
+      custInfo += ` (${sale.customer_id_doc})`;
+    }
+    document.getElementById('receipt-customer').textContent = custInfo;
+
+    let payInfo = methodString || sale.payment_method;
+    if (sale.payment_reference && sale.payment_reference !== 'N/A - Efectivo') {
+      payInfo += ` [Ref: ${sale.payment_reference}]`;
+    }
+    document.getElementById('receipt-payment').textContent = payInfo;
+
+    document.getElementById('receipt-total-cop').textContent = new Intl.NumberFormat('es-CO').format(sale.total_cop) + ' COP';
+    document.getElementById('receipt-total-usd').textContent = '$' + parseFloat(sale.total_usd).toFixed(2);
+    document.getElementById('receipt-total-ves').textContent = new Intl.NumberFormat('es-VE', { maximumFractionDigits: 0 }).format(sale.total_ves) + ' VES';
+
+    document.getElementById('receipt-rates-info').textContent = 
+      `Tasas: 1 USD = ${new Intl.NumberFormat('es-CO').format(sale.rates.usd_rate)} COP | 1 VES = ${parseFloat(sale.rates.ves_rate).toFixed(2)} COP`;
+
+    const container = document.getElementById('receipt-items-container');
+    container.innerHTML = items.map(item => `
+      <div class="flex justify-between items-baseline">
+        <div class="pr-2">
+          <span class="font-bold">${item.quantity}x</span> ${item.product_name}
+        </div>
+        <span class="font-bold shrink-0">${new Intl.NumberFormat('es-CO').format(item.subtotal_cop)}</span>
+      </div>
+    `).join('');
+
+    document.getElementById('receipt-modal').classList.remove('hidden');
+  }
+
+  function closeReceiptModal() {
+    document.getElementById('receipt-modal').classList.add('hidden');
+    document.getElementById('pos-search-input').focus();
+  }
+
+  async function printReceipt() {
+    const printBtn = event?.currentTarget || document.querySelector('#receipt-modal button[onclick*="printReceipt"]');
+    const originalText = printBtn ? printBtn.innerHTML : '';
+    if (printBtn) {
+      printBtn.disabled = true;
+      printBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> <span>Abriendo Ticket...</span>';
+    }
+
+    try {
+      const sale = currentReceiptSale || {};
+      const items = currentReceiptItems || [];
+      const saleId = sale.sale_id || sale.id;
+
+      let res;
+      if (saleId) {
+        res = await fetch(`/api/pos/print/${saleId}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' }
+        });
+      } else {
+        res = await fetch('/api/pos/print-receipt', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sale: sale, items: items })
+        });
+      }
+
+      const resData = await res.json();
+      if (!res.ok || !resData.success) {
+        throw new Error(resData.error || 'No se pudo generar el ticket nativo');
+      }
+
+      if (printBtn) {
+        printBtn.innerHTML = '<i class="fas fa-check"></i> <span>¡Ticket Abierto!</span>';
+        setTimeout(() => {
+          if (printBtn) {
+            printBtn.disabled = false;
+            printBtn.innerHTML = originalText;
+          }
+        }, 2000);
+      }
+    } catch (err) {
+      console.error('Error al imprimir ticket:', err);
+      alert('Aviso de Impresión: ' + (err.message || 'Error al abrir el ticket en el sistema operativo'));
+      if (printBtn) {
+        printBtn.disabled = false;
+        printBtn.innerHTML = originalText;
+      }
+    }
+  }
+
+  // 8. Filtrado en vivo de productos y optimización para Pistola / Lector de Código de Barras
+  const searchInput = document.getElementById('pos-search-input');
+
+  // Asegurar que el input mantenga el foco al cargar la página
+  window.addEventListener('load', () => {
+    if (searchInput) searchInput.focus();
+  });
+
+  // Filtrado reactivo en pantalla al escribir
+  searchInput.addEventListener('input', (e) => {
+    const query = e.target.value.toLowerCase().trim();
+    const cards = document.querySelectorAll('.pos-product-card');
+    cards.forEach(card => {
+      const name = (card.getAttribute('data-name') || '').toLowerCase();
+      const cat = (card.getAttribute('data-category') || '').toLowerCase();
+      const desc = (card.getAttribute('data-desc') || '').toLowerCase();
+      const barcode = (card.getAttribute('data-barcode') || '').toLowerCase();
+      const part = (card.getAttribute('data-part') || '').toLowerCase();
+      const match = name.includes(query) || cat.includes(query) || desc.includes(query) || barcode.includes(query) || part.includes(query);
+      if (match) card.classList.remove('hidden');
+      else card.classList.add('hidden');
+    });
+  });
+
+  // Escuchador optimizado para pistolas de código de barras: detecta Enter
+  searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault(); // Prevenir envíos accidentales
+      const rawCode = searchInput.value.trim();
+      if (!rawCode) return;
+
+      const codeLower = rawCode.toLowerCase();
+
+      // 1. Búsqueda por coincidencia exacta de código de barras
+      let found = ALL_POS_PRODUCTS.find(p => 
+        p.codigo_barras && p.codigo_barras.trim().toLowerCase() === codeLower
+      );
+
+      // 2. Búsqueda por número de parte o ID numérico
+      if (!found) {
+        found = ALL_POS_PRODUCTS.find(p => 
+          (p.nro_parte && p.nro_parte.trim().toLowerCase() === codeLower) ||
+          String(p.id) === codeLower
+        );
+      }
+
+      // 3. Búsqueda por nombre exacto
+      if (!found) {
+        found = ALL_POS_PRODUCTS.find(p => 
+          p.name && p.name.trim().toLowerCase() === codeLower
+        );
+      }
+
+      // 4. Si el cajero escribió texto parcial y hay exactamente 1 producto visible filtrado
+      if (!found) {
+        const visibleCards = Array.from(document.querySelectorAll('.pos-product-card'))
+          .filter(c => !c.classList.contains('hidden'));
+        if (visibleCards.length === 1) {
+          const cardId = parseInt(visibleCards[0].getAttribute('data-id'));
+          found = ALL_POS_PRODUCTS.find(p => p.id === cardId);
+        }
+      }
+
+      // 5. Búsqueda por coincidencia parcial si solo 1 producto coincide
+      if (!found) {
+        const matches = ALL_POS_PRODUCTS.filter(p => 
+          (p.name && p.name.toLowerCase().includes(codeLower)) ||
+          (p.codigo_barras && p.codigo_barras.toLowerCase().includes(codeLower))
+        );
+        if (matches.length === 1) {
+          found = matches[0];
+        }
+      }
+
+      if (found) {
+        // A) Agregar automáticamente al carrito de compra
+        addToPosCart(found);
+
+        // B) Limpiar el input inmediatamente
+        searchInput.value = '';
+
+        // C) Restaurar la visualización completa del catálogo de tarjetas
+        const cards = document.querySelectorAll('.pos-product-card');
+        cards.forEach(card => card.classList.remove('hidden'));
+
+        // D) DEVOLVERLE EL FOCO inmediatamente para el siguiente "bip" de la pistola
+        searchInput.focus();
+      } else {
+        // Feedback visual de producto no encontrado
+        searchInput.classList.add('ring-2', 'ring-rose-500', 'bg-rose-50');
+        setTimeout(() => {
+          searchInput.classList.remove('ring-2', 'ring-rose-500', 'bg-rose-50');
+        }, 600);
+        searchInput.select();
+        searchInput.focus();
+      }
+    }
+  });
+
+  // Atajo de teclado para enfocar el buscador presionando '/'
+  document.addEventListener('keydown', (e) => {
+    if (e.key === '/' && document.activeElement !== searchInput) {
+      e.preventDefault();
+      searchInput.focus();
+      searchInput.select();
+    }
+  });
+
+  function filterPosCategory(category) {
+    const buttons = document.querySelectorAll('.pos-cat-btn');
+    buttons.forEach(b => {
+      if (b.getAttribute('data-cat') === category) {
+        b.className = 'pos-cat-btn shrink-0 px-3 py-1 rounded-lg text-xs font-bold transition bg-indigo-600 text-white shadow-xs';
+      } else {
+        b.className = 'pos-cat-btn shrink-0 px-3 py-1 rounded-lg text-xs font-bold transition bg-slate-100 hover:bg-slate-200 text-slate-600';
+      }
+    });
+
+    const cards = document.querySelectorAll('.pos-product-card');
+    cards.forEach(card => {
+      const cat = card.getAttribute('data-category');
+      if (category === 'all' || cat === category) {
+        card.classList.remove('hidden');
+      } else {
+        card.classList.add('hidden');
+      }
+    });
+  }
+
+  // ==============================================================
+  // 9. MOTOR DE RESILIENCIA OFFLINE Y COLA LOCAL (localStorage)
+  // ==============================================================
+  const OFFLINE_STORAGE_KEY = 'facturas_pendientes';
+  let isOfflineSyncing = false;
+
+  function getPendingInvoices() {
+    try {
+      const raw = localStorage.getItem(OFFLINE_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch (e) {
+      console.error('Error al leer cola offline:', e);
+      return [];
+    }
+  }
+
+  function savePendingInvoice(invoicePayload) {
+    try {
+      const queue = getPendingInvoices();
+      queue.push(invoicePayload);
+      localStorage.setItem(OFFLINE_STORAGE_KEY, JSON.stringify(queue));
+      updateOfflineUI();
+    } catch (e) {
+      console.error('Error al guardar en cola offline:', e);
+    }
+  }
+
+  function updateOfflineUI() {
+    const queue = getPendingInvoices();
+    const pill = document.getElementById('pos-offline-pill');
+    const pillText = document.getElementById('pos-offline-pill-text');
+
+    if (!pill || !pillText) return;
+
+    if (queue.length > 0) {
+      pill.classList.remove('hidden');
+      pill.classList.add('flex');
+      pillText.textContent = `${queue.length} en cola local`;
+    } else {
+      pill.classList.add('hidden');
+      pill.classList.remove('flex');
+    }
+  }
+
+  // Alertas visuales no intrusivas tipo Toast (desaparecen tras 4s sin bloquear la caja)
+  let toastTimer = null;
+  function showPosToast(message, isWarning = false) {
+    const toast = document.getElementById('pos-toast');
+    const card = document.getElementById('pos-toast-card');
+    const icon = document.getElementById('pos-toast-icon');
+    const text = document.getElementById('pos-toast-text');
+
+    if (!toast) return;
+
+    clearTimeout(toastTimer);
+
+    if (isWarning) {
+      card.className = 'p-3.5 rounded-2xl shadow-2xl border border-amber-400 bg-amber-500 text-slate-950 flex items-center space-x-3 text-xs font-bold';
+      icon.className = 'fas fa-triangle-exclamation text-base text-slate-950 shrink-0';
+    } else {
+      card.className = 'p-3.5 rounded-2xl shadow-2xl border border-emerald-400 bg-emerald-600 text-white flex items-center space-x-3 text-xs font-bold';
+      icon.className = 'fas fa-check-circle text-base text-white shrink-0';
+    }
+
+    text.textContent = message;
+    toast.classList.remove('translate-y-20', 'opacity-0');
+    toast.classList.add('translate-y-0', 'opacity-100');
+
+    toastTimer = setTimeout(() => {
+      toast.classList.remove('translate-y-0', 'opacity-100');
+      toast.classList.add('translate-y-20', 'opacity-0');
+    }, 4500);
+  }
+
+  function showOfflineToast(msg) {
+    showPosToast(msg, true);
+  }
+
+  function showSyncSuccessToast(msg) {
+    showPosToast(msg, false);
+  }
+
+  // Proceso de verificación de conexión y sincronización en segundo plano (cada 10s)
+  async function checkAndSyncOfflineInvoices(forceManual = false) {
+    if (isOfflineSyncing) return;
+
+    const queue = getPendingInvoices();
+    if (queue.length === 0) {
+      if (forceManual) {
+        showSyncSuccessToast("No hay facturas pendientes en la cola local.");
+      }
+      return;
+    }
+
+    // 1. Probar conectividad al servidor backend mediante ping rápido
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 3000);
+      const pingRes = await fetch('/api/pos/ping', { signal: controller.signal });
+      clearTimeout(timeoutId);
+      if (!pingRes.ok) return;
+    } catch (e) {
+      // Servidor aún inaccesible en la red; mantener en cola
+      if (forceManual) {
+        showOfflineToast("El servidor principal aún no responde. Se reintentará automáticamente.");
+      }
+      return;
+    }
+
+    // 2. Servidor activo: Proceder a sincronizar el lote de facturas
+    isOfflineSyncing = true;
+    const pill = document.getElementById('pos-offline-pill');
+    const pillText = document.getElementById('pos-offline-pill-text');
+    if (pillText) pillText.textContent = `Sincronizando ${queue.length}...`;
+
+    try {
+      const syncRes = await fetch('/api/pos/sync-offline-sales', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sales: queue })
+      });
+      const data = await syncRes.json();
+
+      if (syncRes.ok && data.success) {
+        // Limpiar cola local
+        localStorage.removeItem(OFFLINE_STORAGE_KEY);
+        updateOfflineUI();
+        showSyncSuccessToast(`✅ Conexión restablecida. Se sincronizaron ${data.synced_count} factura(s) con el servidor.`);
+      } else {
+        console.warn('Error parcial en sincronización offline:', data);
+      }
+    } catch (err) {
+      console.warn('[Offline Engine] Error al enviar lote de sincronización:', err);
+    } finally {
+      isOfflineSyncing = false;
+      updateOfflineUI();
+    }
+  }
+
+  // 10. Arrancar ciclo de sondeo de resiliencia
+  // Verifica la conexión cada 10 segundos
+  setInterval(checkAndSyncOfflineInvoices, 10000);
+
+  // Sincronizar inmediatamente al detectar recuperación de red
+  window.addEventListener('online', () => {
+    checkAndSyncOfflineInvoices(false);
+  });
+
+  // Al cargar la vista, inicializar el indicador offline con las facturas ya guardadas
+  window.addEventListener('load', () => {
+    updateOfflineUI();
+    checkAndSyncOfflineInvoices(false);
+  });
+</script>
+
+<!-- Toast Flotante no intrusivo para alertas de Red y Sincronización -->
+<div id="pos-toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none max-w-sm sm:max-w-md">
+  <div id="pos-toast-card" class="p-3.5 rounded-2xl shadow-2xl border flex items-center space-x-3 text-xs font-bold">
+    <i id="pos-toast-icon" class="text-base shrink-0"></i>
+    <span id="pos-toast-text" class="flex-1 leading-snug"></span>
+  </div>
+</div>
+{% endblock %}

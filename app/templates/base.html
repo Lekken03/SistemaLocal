@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="es" class="h-full bg-slate-100 app-locked text-slate-800 antialiased selection:bg-indigo-500 selection:text-white">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ (settings and settings.store_name) or 'ERP & POS Local' }}</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/custom.css') }}">
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca'
+            }
+          }
+        }
+      }
+    }
+
+    // Configuración multimoneda global accesible desde JS
+    window.STORE_CONFIG = {
+      store_name: "{{ (settings and settings.store_name) or 'ERP & POS Local' }}",
+      currency: "COP",
+      currency_symbol: "{{ (settings and settings.currency_symbol) or '$ COP' }}"
+    };
+
+    window.EXCHANGE_RATES = {
+      usd_rate: {{ rates.usd_rate if (rates and rates.usd_rate) else 3800.0 }},
+      ves_rate: {{ rates.ves_rate if (rates and rates.ves_rate) else 105.55 }},
+      bcv_rate: {{ rates.bcv_rate if (rates and rates.bcv_rate) else 0.0 }}
+    };
+  </script>
+</head>
+<body class="h-full flex flex-col font-sans select-none overflow-x-hidden bg-slate-100 text-slate-800 antialiased">
+
+  {% if session.get('user_id') %}
+  <!-- BARRA DE TASAS EN VIVO Y ESTADO DE LICENCIA -->
+  <div id="private-rates-bar" class="bg-slate-900 text-white text-[11px] sm:text-xs py-1.5 px-4 border-b border-slate-800 shrink-0 z-40">
+    <div class="max-w-[1700px] mx-auto flex flex-wrap items-center justify-between gap-2">
+      <!-- Tasas Multi-moneda -->
+      <div class="flex items-center space-x-3 overflow-x-auto no-scrollbar">
+        <span class="inline-flex items-center font-bold text-amber-400">
+          <i class="fas fa-coins mr-1 text-[10px]"></i> Tasas del Día:
+        </span>
+        <span class="font-semibold text-slate-200">
+          💵 1 USD = <strong class="text-emerald-400">{{ (rates.usd_rate or 3800.0)|format_number }} COP</strong>
+        </span>
+        <span class="text-slate-600">|</span>
+        <span class="font-semibold text-slate-200">
+          🇻🇪 1 VES = <strong class="text-blue-400">{{ "{:,.2f}".format(rates.ves_rate or 105.55).replace('.', ',') }} COP</strong>
+        </span>
+        {% if rates and rates.bcv_rate %}
+        <span class="text-slate-600 hidden sm:inline">|</span>
+        <span class="text-slate-400 hidden sm:inline">
+          🏛️ BCV Ref: <strong class="text-slate-200">{{ "{:,.2f}".format(rates.bcv_rate or 0.0).replace('.', ',') }} VES</strong>
+        </span>
+        {% endif %}
+        <a href="/tasas" class="text-indigo-400 hover:text-indigo-300 font-bold underline ml-1" title="Ajustar tasas">
+          <i class="fas fa-pen-to-square"></i>
+        </a>
+      </div>
+
+      <!-- Estado de Licencia y Usuario Actual -->
+      <div class="flex items-center space-x-3">
+        {% if license_info and license_info.is_valid %}
+          <div class="hidden md:flex items-center space-x-1.5 bg-emerald-950/80 border border-emerald-600/40 text-emerald-300 px-2.5 py-0.5 rounded-full text-[10px]">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span class="font-semibold">{{ license_info.plan }}</span>
+            <span class="text-slate-500">•</span>
+            <span>{{ license_info.days_remaining }}d</span>
+          </div>
+        {% else %}
+          <a href="/bloqueado" class="flex items-center space-x-1 bg-rose-950 border border-rose-600/50 text-rose-300 px-2 py-0.5 rounded-full text-[10px] animate-pulse">
+            <i class="fas fa-triangle-exclamation"></i>
+            <span>Sin Licencia</span>
+          </a>
+        {% endif %}
+
+        <span class="text-slate-400">
+          <strong class="text-white">{{ session.get('user_name', 'Usuario') }}</strong> 
+          <span class="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded {% if session.get('user_role') == 'admin' %}bg-purple-900 text-purple-200{% else %}bg-blue-900 text-blue-200{% endif %}">
+            {{ session.get('user_role') }}
+          </span>
+        </span>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- MENSAJES FLASH -->
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="max-w-[1700px] mx-auto w-full px-4 pt-2 space-y-1.5 shrink-0 z-30">
+        {% for category, message in messages %}
+          <div class="flex items-center justify-between p-3 rounded-xl border text-xs font-semibold shadow-xs {% if category == 'success' %}bg-emerald-50 border-emerald-300 text-emerald-800{% elif category == 'error' %}bg-rose-50 border-rose-300 text-rose-800{% elif category == 'warning' %}bg-amber-50 border-amber-300 text-amber-800{% else %}bg-indigo-50 border-indigo-300 text-indigo-800{% endif %}">
+            <div class="flex items-center space-x-2">
+              <i class="fas {% if category == 'success' %}fa-check-circle text-emerald-600{% elif category == 'error' %}fa-circle-xmark text-rose-600{% elif category == 'warning' %}fa-triangle-exclamation text-amber-600{% else %}fa-info-circle text-indigo-600{% endif %}"></i>
+              <span>{{ message }}</span>
+            </div>
+            <button onclick="this.parentElement.remove()" class="text-slate-400 hover:text-slate-700">
+              <i class="fas fa-times"></i>
+            </button>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  <!-- CONTENIDO PRINCIPAL -->
+  <main class="flex-1 min-h-0 flex flex-col w-full h-full p-0 m-0 overflow-hidden">
+    {% block content %}{% endblock %}
+  </main>
+
+  <script>
+    // Control de maximizado para ventana nativa de escritorio
+    window.maximizeWindowIfDesktop = function() {
+      if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.maximize === 'function') {
+        try {
+          window.pywebview.api.maximize();
+        } catch (e) {
+          console.warn('pywebview.api.maximize error:', e);
+        }
+      } else {
+        fetch('/api/desktop/maximize', { method: 'POST' }).catch(() => {});
+      }
+    };
+
+    // Maximizar automáticamente tras ingresar con éxito al sistema
+    document.addEventListener('DOMContentLoaded', function() {
+      {% if session.get('user_id') %}
+      if (!sessionStorage.getItem('erp_desktop_maximized')) {
+        sessionStorage.setItem('erp_desktop_maximized', 'true');
+        setTimeout(function() {
+          if (typeof window.maximizeWindowIfDesktop === 'function') {
+            window.maximizeWindowIfDesktop();
+          }
+        }, 150);
+      }
+      {% else %}
+      sessionStorage.removeItem('erp_desktop_maximized');
+      {% endif %}
+    });
+  </script>
+
+  {% block scripts %}{% endblock %}
+</body>
+</html>

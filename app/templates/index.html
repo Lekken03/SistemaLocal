@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard ERP - Sistema Local{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto p-6 space-y-6">
+
+  <!-- Bienvenida y Título -->
+  <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+    <div>
+      <h1 class="text-2xl font-bold text-white flex items-center">
+        <i class="fa-solid fa-chart-line text-indigo-400 mr-3"></i> Panel de Control Principal
+      </h1>
+      <p class="text-sm text-slate-400 mt-1">
+        Resumen operativo del negocio y accesos directos de mostrador.
+      </p>
+    </div>
+
+    <!-- Botón Destacado: Abrir POS -->
+    <a href="{{ url_for('pos.terminal') }}" class="px-5 py-2.5 bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white font-bold rounded-xl shadow-lg shadow-indigo-600/30 transition flex items-center justify-center space-x-2 text-sm active:scale-95">
+      <i class="fa-solid fa-barcode text-base"></i>
+      <span>Terminal POS Mostrador [F1]</span>
+    </a>
+  </div>
+
+  <!-- TARJETAS DE MÉTRICAS CLAVE (KPIs) -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+    
+    <!-- KPI 1: Ventas del Día -->
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg flex items-center justify-between">
+      <div>
+        <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Ventas de Hoy</p>
+        <p class="text-2xl font-black text-emerald-400 mt-1">${{ "%.2f"|format(total_sales_today) }}</p>
+        <p class="text-[11px] text-slate-500 mt-1">Ingresos brutos del día</p>
+      </div>
+      <div class="w-12 h-12 rounded-xl bg-emerald-950/60 border border-emerald-500/40 flex items-center justify-center text-emerald-400 text-xl">
+        <i class="fa-solid fa-sack-dollar"></i>
+      </div>
+    </div>
+
+    <!-- KPI 2: Cantidad de Ventas -->
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg flex items-center justify-between">
+      <div>
+        <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Tickets Emitidos</p>
+        <p class="text-2xl font-black text-indigo-400 mt-1">{{ sales_count_today }}</p>
+        <p class="text-[11px] text-slate-500 mt-1">Transacciones completadas</p>
+      </div>
+      <div class="w-12 h-12 rounded-xl bg-indigo-950/60 border border-indigo-500/40 flex items-center justify-center text-indigo-400 text-xl">
+        <i class="fa-solid fa-receipt"></i>
+      </div>
+    </div>
+
+    <!-- KPI 3: Catálogo Activo -->
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg flex items-center justify-between">
+      <div>
+        <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Total Productos</p>
+        <p class="text-2xl font-black text-white mt-1">{{ total_products }}</p>
+        <p class="text-[11px] text-slate-500 mt-1">Artículos registrados</p>
+      </div>
+      <div class="w-12 h-12 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-300 text-xl">
+        <i class="fa-solid fa-boxes-stacked"></i>
+      </div>
+    </div>
+
+    <!-- KPI 4: Alertas de Stock Bajo -->
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg flex items-center justify-between">
+      <div>
+        <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Stock Crítico</p>
+        <p class="text-2xl font-black text-rose-400 mt-1">{{ low_stock_count }}</p>
+        <p class="text-[11px] text-slate-500 mt-1">Por debajo del mínimo</p>
+      </div>
+      <div class="w-12 h-12 rounded-xl bg-rose-950/60 border border-rose-500/40 flex items-center justify-center text-rose-400 text-xl">
+        <i class="fa-solid fa-triangle-exclamation"></i>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- DOS COLUMNAS: Ventas Recientes y Alertas de Stock -->
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+    <!-- Ventas Recientes (2 columnas) -->
+    <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-base font-bold text-white flex items-center">
+          <i class="fa-solid fa-clock text-indigo-400 mr-2"></i> Últimas Ventas Realizadas
+        </h2>
+        <a href="{{ url_for('pos.terminal') }}" class="text-xs text-indigo-400 hover:text-indigo-300 font-semibold">Nueva Venta &rarr;</a>
+      </div>
+
+      {% if recent_sales %}
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-950/80 text-slate-400 uppercase tracking-wider text-[11px] border-b border-slate-800">
+              <tr>
+                <th class="py-2.5 px-3">Folio</th>
+                <th class="py-2.5 px-3">Fecha y Hora</th>
+                <th class="py-2.5 px-3">Cliente</th>
+                <th class="py-2.5 px-3">Método</th>
+                <th class="py-2.5 px-3 text-right">Total</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/60">
+              {% for s in recent_sales %}
+                <tr class="hover:bg-slate-800/30 transition">
+                  <td class="py-2.5 px-3 font-mono font-bold text-indigo-400">{{ s.folio }}</td>
+                  <td class="py-2.5 px-3 text-slate-400">{{ s.created_at.strftime("%d/%m %H:%M") }}</td>
+                  <td class="py-2.5 px-3 text-slate-300">{{ s.customer_name }}</td>
+                  <td class="py-2.5 px-3">
+                    <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase {% if s.payment_method == 'cash' %}bg-emerald-950 text-emerald-400 border border-emerald-800/60{% else %}bg-indigo-950 text-indigo-300 border border-indigo-800/60{% endif %}">
+                      {{ s.payment_method }}
+                    </span>
+                  </td>
+                  <td class="py-2.5 px-3 text-right font-bold text-white">${{ "%.2f"|format(s.total) }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="text-center py-8 text-slate-500">
+          <i class="fa-solid fa-receipt text-3xl mb-2 text-slate-600"></i>
+          <p class="text-xs">No hay ventas registradas aún hoy.</p>
+        </div>
+      {% endif %}
+    </div>
+
+    <!-- Alertas de Stock Bajo (1 columna) -->
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-base font-bold text-white flex items-center">
+          <i class="fa-solid fa-circle-exclamation text-rose-400 mr-2"></i> Stock Bajo
+        </h2>
+        <a href="{{ url_for('main.products') }}" class="text-xs text-indigo-400 hover:text-indigo-300 font-semibold">Ver Todos &rarr;</a>
+      </div>
+
+      {% if low_stock_products %}
+        <div class="space-y-3">
+          {% for p in low_stock_products %}
+            <div class="p-3 bg-slate-950/60 border border-rose-950/80 rounded-xl flex items-center justify-between">
+              <div>
+                <p class="text-xs font-semibold text-slate-200">{{ p.name }}</p>
+                <p class="text-[11px] text-slate-500 font-mono">{{ p.barcode or 'Sin código' }}</p>
+              </div>
+              <div class="text-right">
+                <span class="px-2 py-1 bg-rose-950 text-rose-300 border border-rose-800/70 rounded-lg text-xs font-black">
+                  {{ p.stock|int }} disp.
+                </span>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="text-center py-8 text-slate-500">
+          <i class="fa-solid fa-circle-check text-3xl mb-2 text-emerald-500/60"></i>
+          <p class="text-xs text-emerald-400">Todos los productos tienen existencias suficientes.</p>
+        </div>
+      {% endif %}
+    </div>
+
+  </div>
+
+</div>
+{% endblock %}

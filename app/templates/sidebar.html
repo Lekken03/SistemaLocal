@@ -1,0 +1,218 @@
+<!-- ========================================== -->
+<!-- SIDEBAR IZQUIERDO FIJO / RESPONSIVO        -->
+<!-- TEMA CLARO CORPORATIVO (LIGHT THEME)       -->
+<!-- ========================================== -->
+<aside class="admin-sidebar w-full md:w-64 bg-white text-slate-700 shrink-0 p-4 md:p-5 flex flex-col justify-between z-20 border-r border-slate-200 shadow-2xs" style="flex-shrink: 0; overflow-y: auto; height: 100%;">
+  <div class="space-y-6">
+    
+    <!-- Encabezado del Menú Lateral -->
+    <a href="/admin" class="flex items-center space-x-3 px-2 group">
+      {% if (settings and settings.logo_base64) or (config and config.logo_base64) %}
+      <img src="{{ (settings and settings.logo_base64) or config.logo_base64 }}" alt="Logo" class="w-10 h-10 object-contain rounded-xl bg-slate-50 border border-slate-200 p-1 shadow-xs group-hover:scale-105 transition">
+      {% else %}
+      <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-sm shadow-indigo-500/20 group-hover:scale-105 transition">
+        <i class="fas fa-cubes-stacked text-lg"></i>
+      </div>
+      {% endif %}
+      <div class="min-w-0">
+        <h2 class="text-sm font-black text-slate-900 tracking-wide uppercase truncate">{{ (settings.store_name if settings else 'PANEL ADMIN')[:16] }}</h2>
+        <span class="text-[11px] text-slate-400 font-semibold block">Gestión & Operaciones</span>
+      </div>
+    </a>
+
+    <!-- Navegación Principal Consolidada -->
+    <nav class="space-y-1.5" id="admin-sidebar-nav">
+      
+      <!-- OPERACIONES DIARIAS -->
+      <div class="px-3 pt-1 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+        Operaciones Diarias
+      </div>
+
+      <!-- 1. Punto de Venta (Caja POS) -->
+      <a 
+        href="/caja"
+        id="nav-btn-caja"
+        class="sidebar-nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition {% if request.path == '/caja' or request.path == '/pos' %}text-white bg-emerald-600 shadow-md shadow-emerald-600/20{% else %}text-slate-600 hover:text-slate-900 hover:bg-slate-100{% endif %} text-left"
+        title="Abrir terminal de caja y facturación rápida"
+      >
+        <div class="flex items-center space-x-3">
+          <i class="fas fa-cash-register w-4 text-center text-sm {% if request.path == '/caja' or request.path == '/pos' %}text-white{% else %}text-emerald-600{% endif %}"></i>
+          <span>Caja (POS)</span>
+        </div>
+        <span class="{% if request.path == '/caja' or request.path == '/pos' %}bg-white/20 text-white border-white/30{% else %}bg-emerald-50 text-emerald-700 border-emerald-200{% endif %} border px-2 py-0.5 rounded-full text-[10px] font-black">
+          Venta
+        </span>
+      </a>
+
+      <!-- 2. Tasas del Día -->
+      <a 
+        href="/tasas"
+        id="nav-btn-tasas"
+        class="sidebar-nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition {% if request.path == '/tasas' %}text-white bg-amber-600 shadow-md shadow-amber-600/20{% else %}text-slate-600 hover:text-slate-900 hover:bg-slate-100{% endif %} text-left"
+        title="Configurar tasas multimoneda activas (USD / VES / BCV)"
+      >
+        <div class="flex items-center space-x-3">
+          <i class="fas fa-coins w-4 text-center text-sm {% if request.path == '/tasas' %}text-white{% else %}text-amber-500{% endif %}"></i>
+          <span>Tasas de Cambio</span>
+        </div>
+        <span class="{% if request.path == '/tasas' %}bg-white/20 text-white border-white/30{% else %}bg-amber-50 text-amber-700 border-amber-200{% endif %} border px-2 py-0.5 rounded-full text-[10px] font-black">
+          Hoy
+        </span>
+      </a>
+
+      {% if session.get('user_role') == 'admin' %}
+      <!-- GESTIÓN ADMINISTRATIVA -->
+      <div class="px-3 pt-3 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+        Gestión Comercial
+      </div>
+
+      <!-- 3. Dashboard -->
+      <a 
+        href="/admin#dashboard"
+        onclick="if(typeof switchAdminTab === 'function'){ switchAdminTab('dashboard'); return false; }"
+        id="nav-btn-dashboard"
+        class="sidebar-nav-item w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition {% if (active_tab == 'dashboard' or (not active_tab and request.path == '/admin')) and request.path != '/tasas' and request.path != '/caja' and request.path != '/admin/backup' and request.path != '/admin/settings' and request.path != '/admin/reports' %}text-white bg-indigo-600 shadow-md shadow-indigo-600/20{% else %}text-slate-600 hover:text-slate-900 hover:bg-slate-100{% endif %} text-left"
+      >
+        <i class="fas fa-chart-pie w-4 text-center text-sm {% if (active_tab == 'dashboard' or (not active_tab and request.path == '/admin')) and request.path != '/tasas' and request.path != '/caja' and request.path != '/admin/backup' and request.path != '/admin/settings' and request.path != '/admin/reports' %}text-white{% else %}text-indigo-600{% endif %}"></i>
+        <span>Dashboard</span>
+      </a>
+
+      <!-- 4. Inventario -->
+      <a 
+        href="/admin#inventario"
+        onclick="if(typeof switchAdminTab === 'function'){ switchAdminTab('inventario'); return false; }"
+        id="nav-btn-inventario"
+        class="sidebar-nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition {% if active_tab == 'inventario' %}text-white bg-indigo-600 shadow-md shadow-indigo-600/20{% else %}text-slate-600 hover:text-slate-900 hover:bg-slate-100{% endif %} text-left"
+      >
+        <div class="flex items-center space-x-3">
+          <i class="fas fa-boxes-stacked w-4 text-center text-sm {% if active_tab == 'inventario' %}text-white{% else %}text-sky-600{% endif %}"></i>
+          <span>Inventario</span>
+        </div>
+        {% if active_products is defined and active_products %}
+        <span class="bg-slate-100 text-slate-700 border border-slate-200 px-2 py-0.5 rounded-full text-[10px] font-bold">
+          {{ active_products|length }}
+        </span>
+        {% endif %}
+      </a>
+
+      <!-- 5. Ventas -->
+      <a 
+        href="/admin#ventas"
+        onclick="if(typeof switchAdminTab === 'function'){ switchAdminTab('ventas'); return false; }"
+        id="nav-btn-ventas"
+        class="sidebar-nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition {% if active_tab == 'ventas' %}text-white bg-indigo-600 shadow-md shadow-indigo-600/20{% else %}text-slate-600 hover:text-slate-900 hover:bg-slate-100{% endif %} text-left"
+      >
+        <div class="flex items-center space-x-3">
+          <i class="fas fa-receipt w-4 text-center text-sm {% if active_tab == 'ventas' %}text-white{% else %}text-emerald-600{% endif %}"></i>
+          <span>Ventas</span>
+        </div>
+        {% if sales_summary is defined and sales_summary.total_orders %}
+        <span class="bg-slate-100 text-slate-700 border border-slate-200 px-2 py-0.5 rounded-full text-[10px] font-bold">
+          {{ sales_summary.total_orders }}
+        </span>
+        {% endif %}
+      </a>
+
+      <!-- 6. Proveedores / Ingresos -->
+      <a 
+        href="/admin#proveedores"
+        onclick="if(typeof switchAdminTab === 'function'){ switchAdminTab('proveedores'); return false; }"
+        id="nav-btn-proveedores"
+        class="sidebar-nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition {% if active_tab == 'proveedores' %}text-white bg-indigo-600 shadow-md shadow-indigo-600/20{% else %}text-slate-600 hover:text-slate-900 hover:bg-slate-100{% endif %} text-left"
+      >
+        <div class="flex items-center space-x-3">
+          <i class="fas fa-truck-ramp-box w-4 text-center text-sm {% if active_tab == 'proveedores' %}text-white{% else %}text-cyan-600{% endif %}"></i>
+          <span>Proveedores / Ingresos</span>
+        </div>
+        {% if supplies is defined and supplies %}
+        <span class="bg-slate-100 text-slate-700 border border-slate-200 px-2 py-0.5 rounded-full text-[10px] font-bold">
+          {{ supplies|length }}
+        </span>
+        {% endif %}
+      </a>
+
+      <!-- 7. Reportes e Histórico -->
+      <a 
+        href="/admin/reports"
+        id="nav-btn-reportes"
+        class="sidebar-nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition {% if request.path == '/admin/reports' %}text-white bg-indigo-600 shadow-md shadow-indigo-600/20{% else %}text-slate-600 hover:text-slate-900 hover:bg-slate-100{% endif %} text-left"
+        title="Ver reportes y exportar PDF"
+      >
+        <div class="flex items-center space-x-3">
+          <i class="fas fa-file-invoice-dollar w-4 text-center text-sm {% if request.path == '/admin/reports' %}text-white{% else %}text-purple-600{% endif %}"></i>
+          <span>Reportes e Histórico</span>
+        </div>
+        <span class="{% if request.path == '/admin/reports' %}bg-white/20 text-white border-white/30{% else %}bg-purple-50 text-purple-700 border-purple-200{% endif %} border px-2 py-0.5 rounded-full text-[10px] font-black">
+          PDF
+        </span>
+      </a>
+
+      <!-- MANTENIMIENTO & CONFIGURACIÓN -->
+      <div class="px-3 pt-3 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+        Mantenimiento & Ajustes
+      </div>
+
+      <!-- 8. Configuración -->
+      <a 
+        href="/admin/settings"
+        id="nav-btn-settings"
+        class="sidebar-nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition {% if active_tab == 'settings' or request.path == '/admin/settings' %}text-white bg-indigo-600 shadow-md shadow-indigo-600/20{% else %}text-slate-600 hover:text-slate-900 hover:bg-slate-100{% endif %} text-left"
+        title="Configuración del Negocio, Identidad Visual y Mantenimiento"
+      >
+        <div class="flex items-center space-x-3">
+          <i class="fas fa-gear w-4 text-center text-sm {% if active_tab == 'settings' or request.path == '/admin/settings' %}text-white{% else %}text-slate-500{% endif %}"></i>
+          <span>Configuración</span>
+        </div>
+        <span class="{% if active_tab == 'settings' or request.path == '/admin/settings' %}bg-white/20 text-white border-white/30{% else %}bg-slate-100 text-slate-600 border-slate-200{% endif %} border px-2 py-0.5 rounded-full text-[10px] font-bold">
+          Ajustes
+        </span>
+      </a>
+
+      <!-- 9. Copias de Seguridad (Backups SQLite) -->
+      <a 
+        href="/admin/backup"
+        id="nav-btn-backups"
+        class="sidebar-nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition {% if request.path == '/admin/backup' %}text-white bg-indigo-600 shadow-md shadow-indigo-600/20{% else %}text-slate-600 hover:text-slate-900 hover:bg-slate-100{% endif %} text-left"
+        title="Copias de Seguridad y Restauración de Base de Datos SQLite"
+      >
+        <div class="flex items-center space-x-3">
+          <i class="fas fa-database w-4 text-center text-sm {% if request.path == '/admin/backup' %}text-white{% else %}text-indigo-600{% endif %}"></i>
+          <span>Copias de Seguridad</span>
+        </div>
+        <span class="{% if request.path == '/admin/backup' %}bg-white/20 text-white border-white/30{% else %}bg-indigo-50 text-indigo-700 border-indigo-200{% endif %} border px-2 py-0.5 rounded-full text-[10px] font-black">
+          Backup
+        </span>
+      </a>
+      {% endif %}
+
+    </nav>
+
+  </div>
+
+  <!-- Pie del Sidebar: Usuario y Botón de Salir -->
+  <div class="pt-4 mt-4 border-t border-slate-200 space-y-3">
+    <!-- Usuario Actual y Rol -->
+    <div class="px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between shadow-2xs">
+      <div class="flex items-center space-x-2.5 min-w-0">
+        <div class="w-7 h-7 rounded-lg bg-indigo-50 border border-indigo-100 text-indigo-700 flex items-center justify-center text-xs font-black shrink-0">
+          <i class="fas fa-user"></i>
+        </div>
+        <div class="min-w-0 truncate">
+          <p class="text-xs font-bold text-slate-900 truncate">{{ session.get('user_name', 'Usuario') }}</p>
+          <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{{ session.get('user_role', 'operador') }}</span>
+        </div>
+      </div>
+      <span class="w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-emerald-100 shrink-0" title="Sesión activa"></span>
+    </div>
+
+    <!-- Botón de Salir prominente -->
+    <a 
+      href="/logout" 
+      class="w-full flex items-center justify-center space-x-2 px-3.5 py-2.5 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition active:scale-[0.98] cursor-pointer shadow-2xs"
+      title="Cerrar sesión de forma segura"
+    >
+      <i class="fas fa-right-from-bracket text-xs"></i>
+      <span>Cerrar Sesión</span>
+    </a>
+  </div>
+</aside>

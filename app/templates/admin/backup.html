@@ -1,0 +1,218 @@
+{% extends "base.html" %}
+
+{% block title %}Copias de Seguridad SQLite - ERP Local{% endblock %}
+
+{% block content %}
+<div class="admin-layout-container w-full bg-slate-100 flex flex-col md:flex-row overflow-hidden" style="display: flex; height: 100%; overflow: hidden;">
+
+  <!-- 1. SIDEBAR IZQUIERDO FIJO -->
+  {% include 'sidebar.html' %}
+
+  <!-- 2. CONTENIDO PRINCIPAL DE BACKUPS CON SCROLL VERTICAL DESBLOQUEADO -->
+  <main class="admin-content-area flex-1 p-4 sm:p-6 lg:p-8 min-w-0 space-y-6 bg-slate-100 text-slate-800" style="flex-grow: 1; overflow-y: auto; height: 100vh; padding-bottom: 3rem;">
+    <div class="max-w-6xl mx-auto space-y-6">
+
+      <!-- Encabezado de la Sección -->
+      <div class="border-b border-slate-200 pb-4">
+        <div>
+          <div class="flex items-center space-x-2 text-indigo-600 font-bold text-xs uppercase tracking-wider mb-1">
+            <i class="fas fa-shield-halved"></i>
+            <span>Mantenimiento del Sistema</span>
+          </div>
+          <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 flex items-center">
+            <i class="fa-solid fa-database text-indigo-600 mr-3"></i> Copias de Seguridad y Restauración (SQLite)
+          </h1>
+          <p class="text-xs sm:text-sm text-slate-500 mt-1">
+            Gestión local de backups seguros sin pérdida de datos ni dependencias externas en la nube.
+          </p>
+        </div>
+      </div>
+
+      <!-- Cuadrícula Principal: Estado Actual y Opciones Rápidas -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+
+        <!-- Tarjeta: Estado de la Base de Datos -->
+        <div class="bg-white border border-slate-200 rounded-3xl p-6 shadow-xs flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
+              <span>Base de Datos Activa</span>
+              <i class="fa-solid fa-server text-indigo-600"></i>
+            </div>
+            <p class="font-mono text-xs text-slate-700 break-all bg-slate-50 p-3 rounded-xl border border-slate-200 mb-4">
+              {{ db_path }}
+            </p>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+                <span class="text-slate-400 block text-[11px] font-medium">Tamaño:</span>
+                <span class="font-extrabold text-slate-800 text-sm">{{ db_size }}</span>
+              </div>
+              <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+                <span class="text-slate-400 block text-[11px] font-medium">Integridad:</span>
+                <span class="font-extrabold text-emerald-600 text-sm">{{ db_integrity }}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Acción: Crear Backup Ahora -->
+          <form action="{{ url_for('backup.create_backup') }}" method="POST" class="mt-5">
+            <button type="submit" class="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold tracking-wide uppercase transition shadow-sm shadow-indigo-600/20 flex items-center justify-center space-x-2 cursor-pointer active:scale-[0.99]">
+              <i class="fa-solid fa-plus-circle"></i>
+              <span>Generar Copia de Seguridad Ahora</span>
+            </button>
+          </form>
+        </div>
+
+        <!-- Tarjeta: Restaurar desde Archivo Externo -->
+        <div class="md:col-span-2 bg-white border border-slate-200 rounded-3xl p-6 shadow-xs">
+          <div class="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-amber-800 mb-3">
+            <span class="flex items-center">
+              <i class="fa-solid fa-clock-rotate-left mr-2 text-amber-600"></i> Restaurar Base de Datos (.db)
+            </span>
+            <span class="text-[11px] bg-amber-50 text-amber-800 px-2.5 py-0.5 rounded-full border border-amber-200 font-bold">Precaución</span>
+          </div>
+
+          <p class="text-xs text-slate-500 mb-4">
+            Puede restaurar un archivo de copia anterior. El sistema validará la integridad del archivo y realizará automáticamente una copia de respaldo preventiva antes de sobrescribir los datos actuales.
+          </p>
+
+          <form action="{{ url_for('backup.restore') }}" method="POST" enctype="multipart/form-data" class="space-y-3" onsubmit="return confirm('¿Está seguro de que desea restaurar esta copia de seguridad? Se sobrescribirá la base de datos actual.')">
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              <input type="file" name="backup_file" accept=".db,.sqlite,.sqlite3" required
+                class="flex-1 text-xs text-slate-600 file:mr-3 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 bg-slate-50 rounded-xl border border-slate-200 p-1.5 focus:outline-hidden">
+              
+              <button type="submit" class="px-5 py-3 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-xs uppercase tracking-wider transition shadow-sm shrink-0 flex items-center justify-center space-x-2 cursor-pointer active:scale-[0.99]">
+                <i class="fa-solid fa-rotate-left"></i>
+                <span>Restaurar Archivo</span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+      </div>
+
+      <!-- Listado de Copias de Seguridad Disponibles -->
+      <div class="bg-white border border-slate-200 rounded-3xl p-6 shadow-xs">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-base font-bold text-slate-900 flex items-center">
+            <i class="fa-solid fa-box-archive text-indigo-600 mr-2"></i> Copias de Seguridad Guardadas Localmente
+          </h2>
+          <div class="flex items-center space-x-3">
+            <button onclick="openBackupFolder(event)" title="Abrir carpeta de backups en el Explorador de Windows" class="text-xs text-indigo-600 hover:text-indigo-800 font-bold flex items-center space-x-1 cursor-pointer">
+              <i class="fa-solid fa-folder-tree"></i>
+              <span>Abrir Carpeta</span>
+            </button>
+            <span class="text-slate-300">|</span>
+            <span class="text-xs text-slate-500 font-mono">{{ backups|length }} archivos</span>
+          </div>
+        </div>
+
+        {% if backups %}
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50 text-slate-500 uppercase tracking-wider text-[11px] border-b border-slate-200">
+                <tr>
+                  <th class="py-3 px-4">Archivo de Copia</th>
+                  <th class="py-3 px-4">Fecha y Hora</th>
+                  <th class="py-3 px-4">Tamaño</th>
+                  <th class="py-3 px-4 text-right">Acciones</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 font-mono">
+                {% for b in backups %}
+                  <tr class="hover:bg-slate-50/80 transition">
+                    <td class="py-3.5 px-4 text-slate-800 font-semibold flex items-center space-x-2">
+                      <i class="fa-regular fa-file-lines text-indigo-600"></i>
+                      <span>{{ b.filename }}</span>
+                    </td>
+                    <td class="py-3.5 px-4 text-slate-500 font-sans">{{ b.created_at_formatted }}</td>
+                    <td class="py-3.5 px-4 text-slate-700">{{ b.size_formatted }}</td>
+                    <td class="py-3.5 px-4 text-right font-sans">
+                      <div class="inline-flex items-center space-x-2">
+                        
+                        <!-- Botón Ver en Carpeta -->
+                        <a href="{{ url_for('backup.open_backup_location', filename=b.filename) }}" onclick="openBackupLocation(event, '{{ b.filename }}')" title="Ver en Carpeta" class="px-3 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-lg text-xs font-semibold transition border border-slate-200 flex items-center space-x-1 shadow-2xs cursor-pointer">
+                          <i class="fa-solid fa-folder-open text-xs text-indigo-600"></i>
+                          <span>Ver en Carpeta</span>
+                        </a>
+
+                        <!-- Botón Restaurar esta copia -->
+                        <form action="{{ url_for('backup.restore') }}" method="POST" class="inline" onsubmit="return confirm('¿Restaurar la copia {{ b.filename }}? Los datos posteriores serán reemplazados.')">
+                          <input type="hidden" name="selected_backup" value="{{ b.filename }}">
+                          <button type="submit" title="Restaurar esta versión" class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold transition flex items-center space-x-1 cursor-pointer">
+                            <i class="fa-solid fa-rotate-left text-xs"></i>
+                            <span>Restaurar</span>
+                          </button>
+                        </form>
+
+                      </div>
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <div class="text-center py-12 text-slate-400">
+            <i class="fa-solid fa-folder-open text-4xl mb-3 text-slate-300"></i>
+            <p class="text-sm font-semibold text-slate-600">No hay copias de seguridad generadas aún en la carpeta local.</p>
+            <p class="text-xs text-slate-400 mt-1">Haga clic en "Generar Copia de Seguridad Ahora" para crear la primera.</p>
+          </div>
+        {% endif %}
+      </div>
+
+    </div>
+  </main>
+
+</div>
+
+<script>
+async function openBackupLocation(e, filename) {
+  if (e) e.preventDefault();
+  const btn = e ? e.currentTarget : null;
+  const originalHtml = btn ? btn.innerHTML : '';
+  if (btn) {
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-xs text-indigo-600"></i> <span>Abriendo...</span>';
+  }
+  try {
+    const res = await fetch(`/admin/backup/open-location/${encodeURIComponent(filename)}`, {
+      method: 'POST',
+      headers: {
+        'X-Requested-With': 'XMLHttpRequest',
+        'Content-Type': 'application/json'
+      }
+    });
+    const data = await res.json();
+    if (!data.success) {
+      alert(data.error || 'No se pudo abrir la ubicación del archivo.');
+    }
+  } catch (err) {
+    window.location.href = `/admin/backup/open-location/${encodeURIComponent(filename)}`;
+  } finally {
+    if (btn) {
+      setTimeout(() => {
+        btn.innerHTML = originalHtml;
+      }, 800);
+    }
+  }
+}
+
+async function openBackupFolder(e) {
+  if (e) e.preventDefault();
+  try {
+    const res = await fetch('/admin/backup/open-folder', {
+      method: 'POST',
+      headers: {
+        'X-Requested-With': 'XMLHttpRequest',
+        'Content-Type': 'application/json'
+      }
+    });
+    const data = await res.json();
+    if (!data.success) {
+      alert(data.error || 'No se pudo abrir la carpeta de backups.');
+    }
+  } catch (err) {
+    window.location.href = '/admin/backup/open-folder';
+  }
+}
+</script>
+{% endblock %}

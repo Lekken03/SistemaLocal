@@ -1,0 +1,8 @@
+ACUERDO DE LICENCIA DE USUARIO FINAL (EULA) - NOVA APP
+IMPORTANTE: Lea detenidamente este acuerdo antes de instalar o utilizar el software.
+1. LICENCIA DE USO: Nova App concede al cliente el derecho no exclusivo e intransferible de utilizar este software comercial. La licencia está vinculada a la firma de hardware (Hardware ID) del equipo donde se active por primera vez.
+2. RESTRICCIONES: Queda estrictamente prohibido descompilar, aplicar ingeniería inversa, clonar, alquilar o sublicenciar este software, así como alterar los mecanismos de validación de licencias criptográficas.
+3. PRIVACIDAD Y DATOS: Nova App opera de forma 100% local. Toda la información comercial, inventarios y bases de datos generadas se almacenan exclusivamente en el disco duro del usuario. El desarrollador no tiene acceso a sus datos ni se hace responsable por la pérdida de los mismos. Es responsabilidad del usuario utilizar el módulo de "Copias de Seguridad".
+4. ACTIVACIÓN Y BLOQUEO: El software requiere un Token de Activación emitido por el proveedor para funcionar y validará periódicamente la licencia.
+5. LIMITACIÓN DE RESPONSABILIDAD: El software se proporciona "tal cual". El desarrollador no será responsable por daños indirectos, lucro cesante o pérdida de datos derivados del uso del sistema.
+Al hacer clic en "Acepto el acuerdo", usted confirma que ha leído, entendido y aceptado estos términos.

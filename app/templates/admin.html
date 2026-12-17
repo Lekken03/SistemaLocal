@@ -1,0 +1,2505 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="admin-layout-container w-full bg-slate-100 flex flex-col md:flex-row overflow-hidden" style="display: flex; height: 100%; overflow: hidden;">
+
+  <!-- ========================================== -->
+  <!-- 1. SIDEBAR IZQUIERDO FIJO / RESPONSIVO     -->
+  <!-- ========================================== -->
+  {% include 'sidebar.html' %}
+
+  <!-- ========================================== -->
+  <!-- 2. CONTENIDO PRINCIPAL                     -->
+  <!-- ========================================== -->
+  <main class="admin-content-area flex-1 p-4 sm:p-6 lg:p-8 min-w-0 space-y-6" style="flex-grow: 1; overflow-y: auto; padding-bottom: 2rem; height: 100%;">
+
+    {% if message %}
+    <div class="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl text-xs sm:text-sm flex items-center space-x-3 shadow-xs animate-fade-in">
+      <i class="fas fa-check-circle text-emerald-600 text-base shrink-0"></i>
+      <span class="font-medium">{{ message }}</span>
+    </div>
+    {% endif %}
+
+    {% if current_day and current_day >= 25 %}
+    <!-- Alerta Automática de Cierre de Mes (Día >= 25) -->
+    <div class="p-4 sm:p-5 bg-gradient-to-r from-amber-500/15 via-amber-400/10 to-transparent border border-amber-500/30 rounded-2xl sm:rounded-3xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs animate-fade-in">
+      <div class="flex items-center space-x-3.5">
+        <div class="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-700 flex items-center justify-center text-lg shrink-0">
+          <i class="fas fa-calendar-xmark"></i>
+        </div>
+        <div>
+          <div class="flex items-center space-x-2">
+            <span class="inline-block w-2 h-2 rounded-full bg-amber-500 animate-ping"></span>
+            <h4 class="font-extrabold text-amber-950 text-xs sm:text-sm">Cierre de mes próximo</h4>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-200/80 text-amber-900">Día {{ current_day }}</span>
+          </div>
+          <p class="text-[11px] sm:text-xs text-amber-900/90 mt-0.5 leading-snug">
+            El historial de facturas en curso se archivará automáticamente el día 1. Todas las operaciones archivadas permanecen seguras y consultables en <a href="/admin/reports" class="font-bold underline hover:text-amber-950">Reportes</a>.
+          </p>
+        </div>
+      </div>
+      <div class="flex items-center space-x-2 shrink-0">
+        <form method="POST" action="/admin/close-month" onsubmit="return confirm('¿Estás SEGURO de forzar el Cierre Contable del Mes ahora?\n\nEsta acción archivará las ventas y compras en curso para iniciar un nuevo ciclo contable limpio.\n\nNingún dato se borrará y podrás consultarlos en cualquier momento en el módulo de Reportes.\n\n¿Deseas continuar?');">
+          <button type="submit" class="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black rounded-xl text-xs transition shadow-sm flex items-center space-x-1.5">
+            <i class="fas fa-box-archive"></i>
+            <span>Forzar Cierre Contable del Mes</span>
+          </button>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- ========================================================= -->
+    <!-- SECCIÓN 1: DASHBOARD                                      -->
+    <!-- ========================================================= -->
+    <section id="section-dashboard" class="admin-tab-content space-y-6">
+      
+      <!-- Header Dashboard -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
+        <div>
+          <h1 class="text-2xl font-black text-slate-900">Dashboard General</h1>
+          <p class="text-xs text-slate-500 mt-0.5">Resumen de ventas, tasas del día y configuración de la tienda.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="switchAdminTab('tasas')" class="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-2xs" title="Configurar Tasas del Día">
+            <i class="fas fa-coins text-amber-600"></i>
+            <span>Tasas de Cambio</span>
+          </button>
+          <a href="/caja" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-sm">
+            <i class="fas fa-cash-register"></i>
+            <span>Caja (POS)</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Tarjetas de Métricas Rápidas -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white p-5 rounded-3xl border border-slate-200 shadow-xs">
+          <div class="flex justify-between items-center text-slate-500 text-xs font-semibold">
+            <span>Facturas Emitidas Hoy</span>
+            <i class="fas fa-receipt text-indigo-500 text-base"></i>
+          </div>
+          <div class="mt-2 text-2xl font-black text-slate-900">
+            {{ sales_summary.total_orders or 0 }} facturas
+          </div>
+          <p class="text-[11px] text-slate-400 mt-1">Registradas en Punto de Venta</p>
+        </div>
+
+        <div class="bg-white p-5 rounded-3xl border border-slate-200 shadow-xs">
+          <div class="flex justify-between items-center text-slate-500 text-xs font-semibold">
+            <span>Total Facturado (COP)</span>
+            <i class="fas fa-money-bill-wave text-emerald-500 text-base"></i>
+          </div>
+          <div class="mt-2 text-2xl font-black text-emerald-700">
+            {{ (sales_summary.sum_cop or 0)|format_cop }}
+          </div>
+          <p class="text-[11px] text-slate-400 mt-1">Moneda base del negocio</p>
+        </div>
+
+        <div class="bg-white p-5 rounded-3xl border border-slate-200 shadow-xs">
+          <div class="flex justify-between items-center text-slate-500 text-xs font-semibold">
+            <span>Equivalente en USD</span>
+            <i class="fas fa-dollar-sign text-blue-500 text-base"></i>
+          </div>
+          <div class="mt-2 text-2xl font-black text-blue-700">
+            {{ (sales_summary.sum_usd or 0)|format_usd }}
+          </div>
+          <p class="text-[11px] text-slate-400 mt-1">Calculado con tasa manual del día</p>
+        </div>
+
+        <div class="bg-white p-5 rounded-3xl border border-slate-200 shadow-xs">
+          <div class="flex justify-between items-center text-slate-500 text-xs font-semibold">
+            <span>Tasa USD del Día</span>
+            <button onclick="switchAdminTab('tasas')" class="text-indigo-600 hover:underline text-[11px] font-bold">Ajustar</button>
+          </div>
+          <div class="mt-2 text-2xl font-black text-amber-600">
+            {{ rates.usd_rate|format_number }} COP
+          </div>
+          <p class="text-[11px] text-slate-400 mt-1">1 VES = {{ (rates.ves_rate or 0)|format_ves_rate }} COP</p>
+        </div>
+      </div>
+
+      <!-- Resumen de Catálogo & Configuración de Tienda -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        
+        <!-- Estado del Inventario -->
+        <div class="bg-white rounded-3xl border border-slate-200 p-6 shadow-xs space-y-4">
+          <div class="flex items-center space-x-2 text-slate-900 font-bold text-base">
+            <i class="fas fa-warehouse text-indigo-600"></i>
+            <h2>Resumen de Catálogo</h2>
+          </div>
+
+          <div class="space-y-3 pt-1">
+            <div class="flex items-center justify-between p-3 bg-emerald-50/70 border border-emerald-100 rounded-2xl">
+              <div class="flex items-center space-x-2.5">
+                <span class="w-3 h-3 rounded-full bg-emerald-500"></span>
+                <span class="text-xs font-bold text-slate-700">Productos Activos</span>
+              </div>
+              <span class="text-sm font-black text-emerald-800">{{ active_products|length }}</span>
+            </div>
+
+            <div class="flex items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-2xl">
+              <div class="flex items-center space-x-2.5">
+                <span class="w-3 h-3 rounded-full bg-slate-400"></span>
+                <span class="text-xs font-bold text-slate-700">Productos Inactivos (Borrados)</span>
+              </div>
+              <span class="text-sm font-black text-slate-600">{{ inactive_products|length }}</span>
+            </div>
+
+            <div class="pt-2">
+              <button 
+                onclick="switchAdminTab('inventario')" 
+                class="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs transition"
+              >
+                Administrar Todo el Inventario
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Acceso Rápido a Configuración del Negocio -->
+        <div class="bg-white rounded-3xl border border-slate-200 p-6 shadow-xs space-y-4 flex flex-col justify-between">
+          <div class="space-y-3">
+            <div class="flex items-center space-x-2 text-slate-900 font-bold text-base">
+              <i class="fas fa-sliders text-indigo-600"></i>
+              <h2>Identidad & Tienda</h2>
+            </div>
+            <p class="text-xs text-slate-500">Datos públicos, WhatsApp para pedidos e identidad de marca.</p>
+
+            <div class="space-y-2 pt-1 text-xs">
+              <div class="p-3 bg-slate-50 border border-slate-200 rounded-2xl flex items-center justify-between">
+                <span class="text-slate-500 font-medium">Nombre:</span>
+                <span class="font-bold text-slate-900">{{ settings.store_name }}</span>
+              </div>
+              <div class="p-3 bg-slate-50 border border-slate-200 rounded-2xl flex items-center justify-between">
+                <span class="text-slate-500 font-medium">WhatsApp:</span>
+                <span class="font-bold text-emerald-700 font-mono">{{ settings.whatsapp_number }}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="pt-2">
+            <a 
+              href="/admin/settings" 
+              class="w-full py-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold rounded-xl text-xs transition flex items-center justify-center space-x-2"
+            >
+              <i class="fas fa-gear"></i>
+              <span>Configuración General</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- Centro Contable & Auditoría -->
+        <div class="bg-white rounded-3xl border border-slate-200 p-6 shadow-xs space-y-4 flex flex-col justify-between">
+          <div class="space-y-3">
+            <div class="flex items-center space-x-2 text-slate-900 font-bold text-base">
+              <i class="fas fa-file-invoice-dollar text-purple-600"></i>
+              <h2>Reportes & Auditoría</h2>
+            </div>
+            <p class="text-xs text-slate-500">Historial de facturación, compras y exportación PDF.</p>
+
+            <div class="space-y-2 pt-1 text-xs">
+              <div class="p-3 bg-purple-50/50 border border-purple-100 rounded-2xl flex items-center justify-between">
+                <span class="text-slate-600 font-medium">Facturas emitidas hoy:</span>
+                <span class="font-black text-purple-900">{{ sales_summary.total_orders or 0 }}</span>
+              </div>
+              <div class="p-3 bg-slate-50 border border-slate-200 rounded-2xl flex items-center justify-between">
+                <span class="text-slate-500 font-medium">Total facturado hoy:</span>
+                <span class="font-bold text-slate-900">{{ (sales_summary.sum_cop or 0)|format_cop }}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="pt-2">
+            <a 
+              href="/admin/reports" 
+              class="w-full py-2.5 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-xl text-xs transition flex items-center justify-center space-x-2 shadow-xs"
+            >
+              <i class="fas fa-file-pdf"></i>
+              <span>Módulo de Reportes PDF</span>
+            </a>
+          </div>
+        </div>
+
+      </div>
+
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- SECCIÓN 2: INVENTARIO (TABLA LIMPIA + MODAL + BORRADO LÓGICO) -->
+    <!-- ========================================================= -->
+    <section id="section-inventario" class="admin-tab-content hidden space-y-6">
+
+      <!-- Header Inventario con Botón Principal "Agregar Nuevo Producto" -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
+        <div>
+          <h1 class="text-2xl font-black text-slate-900">Control de Inventario</h1>
+          <p class="text-xs text-slate-500 mt-0.5">Gestión de productos en COP, control de stock y estados de publicación.</p>
+        </div>
+
+        <!-- Botón Principal: Abre el modal flotante -->
+        <button 
+          type="button" 
+          onclick="openCreateProductModal()"
+          class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs shadow-md shadow-indigo-200 transition flex items-center space-x-2 shrink-0 self-start sm:self-auto"
+        >
+          <i class="fas fa-plus-circle text-sm"></i>
+          <span>Agregar Nuevo Producto</span>
+        </button>
+      </div>
+
+      <!-- Barra de Filtros: Pestañas Activos / Inactivos y Buscador -->
+      <div class="bg-white p-4 rounded-3xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+        
+        <!-- Pestañas Activos vs Inactivos -->
+        <div class="flex items-center space-x-2 bg-slate-100 p-1 rounded-2xl shrink-0">
+          <button 
+            type="button" 
+            onclick="switchInventoryTab('active')" 
+            id="inv-tab-active" 
+            class="px-4 py-2 rounded-xl text-xs font-bold transition bg-white text-slate-900 shadow-xs flex items-center space-x-2"
+          >
+            <span>Productos Activos</span>
+            <span class="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full text-[10px] font-black">
+              {{ active_products|length }}
+            </span>
+          </button>
+
+          <button 
+            type="button" 
+            onclick="switchInventoryTab('inactive')" 
+            id="inv-tab-inactive" 
+            class="px-4 py-2 rounded-xl text-xs font-bold transition text-slate-600 hover:text-slate-900 flex items-center space-x-2"
+          >
+            <span>Productos Inactivos (Borrados)</span>
+            <span class="bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full text-[10px] font-black">
+              {{ inactive_products|length }}
+            </span>
+          </button>
+        </div>
+
+        <!-- Buscador dentro del Inventario -->
+        <div class="relative flex-1 max-w-md">
+          <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+          <input 
+            type="text" 
+            id="inventory-search-input" 
+            placeholder="Filtrar por nombre o categoría..." 
+            class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+          >
+        </div>
+
+      </div>
+
+      <!-- 1. TABLA DE PRODUCTOS ACTIVOS -->
+      <div id="inv-table-active" class="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-xs">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs text-slate-600">
+            <thead class="bg-slate-50 text-slate-700 font-bold uppercase tracking-wider text-[11px] border-b border-slate-200">
+              <tr>
+                <th class="py-3.5 px-4">Producto</th>
+                <th class="py-3.5 px-4">Categoría</th>
+                <th class="py-3.5 px-4">Precio Venta COP</th>
+                <th class="py-3.5 px-4">Costo COP</th>
+                <th class="py-3.5 px-4">Equivalencias (USD / VES)</th>
+                <th class="py-3.5 px-4 text-center">Stock</th>
+                <th class="py-3.5 px-4 text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100" id="active-products-tbody">
+              {% for p in active_products %}
+              <tr class="hover:bg-slate-50/80 transition product-row" data-name="{{ p.name|lower }}" data-cat="{{ p.category|lower }}">
+                <td class="py-3 px-4">
+                  <div class="flex items-center space-x-3">
+                    <img 
+                      src="{{ p.image_url or '/static/icons/icon-192.png' }}" 
+                      alt="{{ p.name }}" 
+                      class="w-11 h-11 object-cover rounded-xl border border-slate-200 shrink-0" 
+                      onerror="this.src='/static/icons/icon-192.png'"
+                    >
+                    <div>
+                      <span class="font-extrabold text-slate-900 block leading-tight">{{ p.name }}</span>
+                      {% if p.badge %}
+                      <span class="inline-block mt-0.5 text-[9px] font-black uppercase tracking-wider px-1.5 py-0.2 bg-amber-100 text-amber-800 rounded">
+                        {{ p.badge }}
+                      </span>
+                      {% endif %}
+                    </div>
+                  </div>
+                </td>
+
+                <td class="py-3 px-4 font-semibold text-slate-700">
+                  {{ p.category }}
+                </td>
+
+                <td class="py-3 px-4 font-black text-indigo-700 text-sm">
+                  {{ p.price|format_cop }}
+                </td>
+
+                <td class="py-3 px-4 font-bold text-slate-600 text-xs">
+                  {{ (p.cost_price or 0.0)|format_cop }}
+                </td>
+
+                <td class="py-3 px-4 text-[11px] font-semibold text-slate-500">
+                  <div class="flex items-center space-x-1.5">
+                    <span class="text-emerald-700">{{ p.multicurrency.usd_formatted if (p.multicurrency and p.multicurrency.usd_formatted) else (p.price|format_usd) }}</span>
+                    <span>|</span>
+                    <span class="text-blue-700">{{ p.multicurrency.ves_formatted if (p.multicurrency and p.multicurrency.ves_formatted) else (p.price|format_ves) }}</span>
+                  </div>
+                </td>
+
+                <td class="py-3 px-4 text-center">
+                  {% if p.stock <= 0 %}
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800">
+                    Agotado
+                  </span>
+                  {% elif p.stock <= 3 %}
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800">
+                    {{ p.stock }} (Bajo)
+                  </span>
+                  {% else %}
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                    {{ p.stock }} unid.
+                  </span>
+                  {% endif %}
+                </td>
+
+                <td class="py-3 px-4 text-right space-x-1 shrink-0">
+                  <!-- Botón Editar Producto (Modal) -->
+                  <button 
+                    type="button" 
+                    onclick='openEditProductModal({{ p|tojson }})' 
+                    class="p-2 text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 rounded-lg transition" 
+                    title="Editar Producto (✏️)"
+                  >
+                    <i class="fas fa-edit text-sm"></i>
+                  </button>
+
+                  <!-- Botón Desactivar / Borrado Lógico -->
+                  <form action="/admin/product/delete/{{ p.id }}" method="POST" class="inline" onsubmit="return confirm('¿Deseas desactivar el producto {{ p.name }}? No se eliminará físicamente y podrás restaurarlo cuando gustes.')">
+                    <button type="submit" class="p-2 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition" title="Desactivar / Borrado Lógico (🗑️)">
+                      <i class="fas fa-trash-alt text-sm"></i>
+                    </button>
+                  </form>
+                </td>
+              </tr>
+              {% else %}
+              <tr>
+                <td colspan="7" class="py-12 text-center text-slate-400">
+                  <i class="fas fa-box-open text-3xl mb-2 opacity-50 block"></i>
+                  No tienes productos activos en este momento. Haz clic en <strong>Agregar Nuevo Producto</strong>.
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 2. TABLA DE PRODUCTOS INACTIVOS (BORRADOS LÓGICAMENTE) -->
+      <div id="inv-table-inactive" class="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-xs hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs text-slate-600">
+            <thead class="bg-slate-50 text-slate-700 font-bold uppercase tracking-wider text-[11px] border-b border-slate-200">
+              <tr>
+                <th class="py-3.5 px-4">Producto Inactivo</th>
+                <th class="py-3.5 px-4">Categoría</th>
+                <th class="py-3.5 px-4">Precio COP</th>
+                <th class="py-3.5 px-4">Costo COP</th>
+                <th class="py-3.5 px-4 text-center">Stock</th>
+                <th class="py-3.5 px-4 text-center">Estado</th>
+                <th class="py-3.5 px-4 text-right">Acción</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100" id="inactive-products-tbody">
+              {% for p in inactive_products %}
+              <tr class="hover:bg-slate-50/80 transition product-row" data-name="{{ p.name|lower }}" data-cat="{{ p.category|lower }}">
+                <td class="py-3 px-4">
+                  <div class="flex items-center space-x-3 opacity-75">
+                    <img 
+                      src="{{ p.image_url or '/static/icons/icon-192.png' }}" 
+                      alt="{{ p.name }}" 
+                      class="w-11 h-11 object-cover rounded-xl border border-slate-200 shrink-0 grayscale" 
+                      onerror="this.src='/static/icons/icon-192.png'"
+                    >
+                    <div>
+                      <span class="font-extrabold text-slate-800 line-through block leading-tight">{{ p.name }}</span>
+                      <span class="text-[10px] text-slate-400">Oculto del catálogo público y POS</span>
+                    </div>
+                  </div>
+                </td>
+
+                <td class="py-3 px-4 font-semibold text-slate-600">
+                  {{ p.category }}
+                </td>
+
+                <td class="py-3 px-4 font-bold text-slate-600">
+                  {{ p.price|format_cop }}
+                </td>
+
+                <td class="py-3 px-4 font-bold text-slate-500 text-xs">
+                  {{ (p.cost_price or 0.0)|format_cop }}
+                </td>
+
+                <td class="py-3 px-4 text-center text-slate-600 font-semibold">
+                  {{ p.stock }} unid.
+                </td>
+
+                <td class="py-3 px-4 text-center">
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800">
+                    Inactivo (Oculto)
+                  </span>
+                </td>
+
+                <td class="py-3 px-4 text-right">
+                  <!-- Botón Restaurar Producto -->
+                  <form action="/admin/product/restore/{{ p.id }}" method="POST" class="inline">
+                    <button 
+                      type="submit" 
+                      class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs transition inline-flex items-center space-x-1 shadow-xs"
+                      title="Restaurar a catálogo público y POS (🔄)"
+                    >
+                      <i class="fas fa-rotate-left text-xs"></i>
+                      <span>Restaurar</span>
+                    </button>
+                  </form>
+                </td>
+              </tr>
+              {% else %}
+              <tr>
+                <td colspan="7" class="py-12 text-center text-slate-400">
+                  <i class="fas fa-check-double text-3xl mb-2 opacity-50 block text-emerald-500"></i>
+                  No hay productos inactivos. Todos tus productos están publicados y visibles.
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- SECCIÓN 3: TASAS DE CAMBIO (ESTRICTAMENTE MANUALES)         -->
+    <!-- ========================================================= -->
+    <section id="section-tasas" class="admin-tab-content hidden space-y-6">
+
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
+        <div>
+          <h1 class="text-2xl font-black text-slate-900">Tasas de Cambio del Día</h1>
+          <p class="text-xs text-slate-500 mt-0.5">Ingreso de tasas estrictamente manual para proteger los márgenes del negocio.</p>
+        </div>
+        <div class="bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold px-3 py-1.5 rounded-xl flex items-center space-x-2">
+          <i class="fas fa-shield-alt text-amber-600"></i>
+          <span>Protección de Margen: Ajuste manual sin fluctuaciones sorpresa</span>
+        </div>
+      </div>
+
+      <!-- Tarjeta Principal de Configuración de Tasas -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <div class="lg:col-span-7 bg-white rounded-3xl border border-slate-200 p-6 shadow-xs space-y-5">
+          <div class="flex items-center space-x-2 text-slate-900 font-bold text-base">
+            <i class="fas fa-sliders text-amber-500"></i>
+            <h2>Actualizar Tasas Diarias</h2>
+          </div>
+
+          <form action="/admin/rates" method="POST" class="space-y-4">
+            
+            <!-- Tasa USD (COP por 1 USD) -->
+            <div class="p-4 bg-emerald-50/60 rounded-2xl border border-emerald-100 space-y-1.5">
+              <div class="flex justify-between items-center">
+                <label class="text-xs font-black text-emerald-900 flex items-center space-x-1.5">
+                  <i class="fas fa-dollar-sign text-emerald-600"></i>
+                  <span>Tasa USD (Dólares en Efectivo / Divisa)</span>
+                </label>
+                <span class="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-md">Moneda Base COP</span>
+              </div>
+              <p class="text-[11px] text-emerald-700/80">¿A cuántos Pesos Colombianos (COP) equivale 1 Dólar Estadounidense?</p>
+              <div class="relative">
+                <input 
+                  type="number" 
+                  step="any" 
+                  min="1" 
+                  name="usd_rate" 
+                  id="admin-rate-usd"
+                  value="{{ rates.usd_rate }}" 
+                  required 
+                  class="w-full text-base font-black p-2.5 bg-white border border-emerald-300 rounded-xl text-emerald-800 focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                  oninput="updateRatesSimulator()"
+                >
+                <span class="absolute right-3.5 top-1/2 -translate-y-1/2 font-bold text-xs text-slate-400">COP / USD</span>
+              </div>
+            </div>
+
+            <!-- Tasa VES (COP por 1 VES) -->
+            <div class="p-4 bg-blue-50/60 rounded-2xl border border-blue-100 space-y-1.5">
+              <div class="flex justify-between items-center">
+                <label class="text-xs font-black text-blue-900 flex items-center space-x-1.5">
+                  <i class="fas fa-money-bill-wave text-blue-600"></i>
+                  <span>Tasa VES Calle (Bolívares en Efectivo / Pago Móvil)</span>
+                </label>
+                <span class="text-[10px] font-bold text-blue-700 bg-blue-100 px-2 py-0.5 rounded-md">Calle / Mercado</span>
+              </div>
+              <p class="text-[11px] text-blue-700/80">¿A cuántos Pesos Colombianos (COP) equivale 1 Bolívar?</p>
+              <div class="relative">
+                <input 
+                  type="number" 
+                  step="any" 
+                  min="0.0001" 
+                  name="ves_rate" 
+                  id="admin-rate-ves"
+                  value="{{ rates.ves_rate }}" 
+                  required 
+                  class="w-full text-base font-black p-2.5 bg-white border border-blue-300 rounded-xl text-blue-800 focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
+                  oninput="updateRatesSimulator()"
+                >
+                <span class="absolute right-3.5 top-1/2 -translate-y-1/2 font-bold text-xs text-slate-400">COP / VES</span>
+              </div>
+            </div>
+
+            <!-- Tasa BCV (Estrictamente Referencial y Visual) -->
+            <div class="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-1.5">
+              <div class="flex justify-between items-center">
+                <label class="text-xs font-bold text-slate-700 flex items-center space-x-1.5">
+                  <i class="fas fa-landmark text-slate-500"></i>
+                  <span>Tasa BCV Referencial (Banco Central de Venezuela)</span>
+                </label>
+                <span class="text-[10px] font-bold text-slate-600 bg-slate-200 px-2 py-0.5 rounded-md">Solo Referencial</span>
+              </div>
+              <p class="text-[11px] text-slate-500">Monto referencial oficial en VES/USD. <strong class="text-slate-700">No afecta la matemática ni el cobro de la facturación en calle.</strong></p>
+              <div class="relative">
+                <input 
+                  type="number" 
+                  step="any" 
+                  min="0" 
+                  name="bcv_rate" 
+                  value="{{ rates.bcv_rate or 0.0 }}" 
+                  class="w-full text-sm font-bold p-2.5 bg-white border border-slate-200 rounded-xl text-slate-800 focus:ring-2 focus:ring-slate-500 focus:outline-hidden"
+                >
+                <span class="absolute right-3.5 top-1/2 -translate-y-1/2 font-bold text-xs text-slate-400">VES / USD</span>
+              </div>
+            </div>
+
+            <button 
+              type="submit" 
+              class="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white font-black rounded-xl text-xs sm:text-sm shadow-md transition"
+            >
+              Guardar y Aplicar Tasas del Día
+            </button>
+          </form>
+        </div>
+
+        <!-- Simulador en Vivo de Precios y Conversión -->
+        <div class="lg:col-span-5 bg-white rounded-3xl border border-slate-200 p-6 shadow-xs flex flex-col justify-between space-y-4">
+          <div>
+            <div class="flex items-center space-x-2 text-slate-900 font-bold text-base">
+              <i class="fas fa-calculator text-indigo-600"></i>
+              <h2>Simulador en Vivo</h2>
+            </div>
+            <p class="text-xs text-slate-500 mt-1">Prueba al instante cómo se calcularán los precios en catálogo y Caja.</p>
+
+            <div class="mt-4 space-y-3">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Monto de Prueba en COP</label>
+                <input 
+                  type="number" 
+                  id="sim-amount-cop" 
+                  value="100000" 
+                  class="w-full text-base font-black p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-hidden text-indigo-700"
+                  oninput="updateRatesSimulator()"
+                >
+              </div>
+
+              <!-- Resultados Simulados -->
+              <div class="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-2.5 text-xs">
+                <div class="flex justify-between items-center">
+                  <span class="text-slate-500 font-semibold">En Pesos Colombianos:</span>
+                  <span id="sim-res-cop" class="font-black text-slate-900 text-sm">100.000 COP</span>
+                </div>
+                <div class="flex justify-between items-center pt-1.5 border-t border-slate-200/60">
+                  <span class="text-slate-500 font-semibold">En Dólares (USD):</span>
+                  <span id="sim-res-usd" class="font-black text-emerald-700 text-sm">$26.32</span>
+                </div>
+                <div class="flex justify-between items-center pt-1.5 border-t border-slate-200/60">
+                  <span class="text-slate-500 font-semibold">En Bolívares (VES):</span>
+                  <span id="sim-res-ves" class="font-black text-blue-700 text-sm">947 VES</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="p-3 bg-amber-50 rounded-xl border border-amber-200 text-[11px] text-amber-900">
+            <i class="fas fa-info-circle mr-1 text-amber-600"></i>
+            Las tasas ingresadas se sincronizan automáticamente con el Punto de Venta y el Catálogo de clientes.
+          </div>
+        </div>
+
+      </div>
+
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- SECCIÓN 4: HISTORIAL DE VENTAS                            -->
+    <!-- ========================================================= -->
+    <section id="section-ventas" class="admin-tab-content hidden space-y-6">
+
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
+        <div>
+          <h1 class="text-2xl font-black text-slate-900">Historial de Ventas (POS)</h1>
+          <p class="text-xs text-slate-500 mt-0.5">Facturas emitidas desde la caja registradora con soporte de pagos mixtos.</p>
+        </div>
+        <div class="flex items-center space-x-2">
+          <a href="/admin/reports" class="px-3.5 py-2 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-2xs">
+            <i class="fas fa-file-invoice-dollar"></i>
+            <span>Histórico General & PDF</span>
+          </a>
+          <a href="/caja" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-sm">
+            <i class="fas fa-plus"></i>
+            <span>Registrar Venta en Caja</span>
+          </a>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-xs">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs text-slate-600">
+            <thead class="bg-slate-50 text-slate-700 font-bold uppercase tracking-wider text-[11px] border-b border-slate-200">
+              <tr>
+                <th class="py-3.5 px-4">Factura</th>
+                <th class="py-3.5 px-4">Fecha / Hora</th>
+                <th class="py-3.5 px-4">Cajero</th>
+                <th class="py-3.5 px-4">Tasas de Operación</th>
+                <th class="py-3.5 px-4">Método de Pago</th>
+                <th class="py-3.5 px-4 text-right">Total COP</th>
+                <th class="py-3.5 px-4 text-right">Total USD</th>
+                <th class="py-3.5 px-4 text-right">Total VES</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              {% for s in sales %}
+              <tr class="hover:bg-slate-50/80 transition">
+                <td class="py-3 px-4 font-mono font-black">
+                  <button 
+                    type="button" 
+                    onclick="viewSaleDetail({{ s.id }})" 
+                    class="text-indigo-600 hover:text-indigo-800 hover:underline font-black cursor-pointer inline-flex items-center space-x-1 group"
+                    title="Ver desglose detallado de la factura {{ s.invoice_number }}"
+                  >
+                    <span>{{ s.invoice_number }}</span>
+                    <i class="fas fa-arrow-up-right-from-square text-[9px] opacity-0 group-hover:opacity-100 transition-opacity"></i>
+                  </button>
+                </td>
+                <td class="py-3 px-4 text-slate-500">{{ s.created_at|format_datetime }}</td>
+                <td class="py-3 px-4 font-semibold text-slate-800">{{ s.cashier_name }}</td>
+                <td class="py-3 px-4 font-mono text-[11px] text-slate-700 whitespace-nowrap">
+                  <span class="inline-flex items-center space-x-1.5 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200">
+                    <span class="text-emerald-700 font-bold">USD: {{ (s.tasa_usd or s.usd_rate)|format_rate }}</span>
+                    <span class="text-slate-300">|</span>
+                    <span class="text-blue-700 font-bold">VES: {{ (s.tasa_ves or s.ves_rate)|format_rate }}</span>
+                  </span>
+                </td>
+                <td class="py-3 px-4">
+                  {% if 'mixto' in (s.payment_method or '')|lower %}
+                  <span 
+                    class="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-purple-100 text-purple-800 border border-purple-200 cursor-help transition hover:bg-purple-200" 
+                    title="{{ s.payment_method }}"
+                  >
+                    <i class="fas fa-coins text-purple-600 text-[9px]"></i>
+                    <span>Pago Mixto</span>
+                  </span>
+                  {% else %}
+                  <span class="bg-slate-100 text-slate-800 px-2 py-0.5 rounded font-semibold text-[10px] border border-slate-200/60">
+                    {{ s.payment_method }}
+                  </span>
+                  {% endif %}
+                </td>
+                <td class="py-3 px-4 text-right font-black text-slate-900">{{ s.total_cop|format_cop }}</td>
+                <td class="py-3 px-4 text-right font-bold text-emerald-700">{{ s.total_usd|format_usd }}</td>
+                <td class="py-3 px-4 text-right font-bold text-blue-700">{{ s.total_ves|format_ves }}</td>
+              </tr>
+              {% else %}
+              <tr>
+                <td colspan="8" class="py-12 text-center text-slate-400">
+                  <i class="fas fa-receipt text-3xl mb-2 opacity-50 block"></i>
+                  Aún no se han registrado ventas. Ve a <a href="/caja" class="text-indigo-600 underline font-bold">Caja (POS)</a> para emitir la primera factura.
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- SECCIÓN 5: PROVEEDORES E INGRESO DE MERCANCÍA             -->
+    <!-- ========================================================= -->
+    <section id="section-proveedores" class="admin-tab-content hidden space-y-6">
+
+      <!-- Header Proveedores -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
+        <div>
+          <h1 class="text-2xl font-black text-slate-900">Proveedores & Control de Ingresos</h1>
+          <p class="text-xs text-slate-500 mt-0.5">Gestión de costos, registro de facturas de compra y entrada de stock.</p>
+        </div>
+        <div class="flex items-center space-x-2 shrink-0">
+          <button 
+            type="button" 
+            onclick="openCreateProviderModal()" 
+            class="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-xl text-xs transition flex items-center space-x-1.5 shadow-xs"
+          >
+            <i class="fas fa-truck text-xs"></i>
+            <span>+ Registrar Proveedor</span>
+          </button>
+          <button 
+            type="button" 
+            onclick="openCreateSupplyModal()" 
+            class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs shadow-md shadow-indigo-200 transition flex items-center space-x-1.5"
+          >
+            <i class="fas fa-file-invoice text-xs"></i>
+            <span>+ Ingresar Mercancía</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Métricas del Módulo de Proveedores -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="bg-white p-5 rounded-3xl border border-slate-200 shadow-xs">
+          <div class="flex justify-between items-center text-slate-500 text-xs font-semibold">
+            <span>Proveedores Registrados</span>
+            <i class="fas fa-building text-cyan-600 text-base"></i>
+          </div>
+          <div class="mt-2 text-2xl font-black text-slate-900">
+            {{ (providers|length) if providers else 0 }} proveedores
+          </div>
+          <p class="text-[11px] text-slate-400 mt-1">Directorio comercial activo</p>
+        </div>
+
+        <div class="bg-white p-5 rounded-3xl border border-slate-200 shadow-xs">
+          <div class="flex justify-between items-center text-slate-500 text-xs font-semibold">
+            <span>Facturas de Ingreso</span>
+            <i class="fas fa-receipt text-indigo-500 text-base"></i>
+          </div>
+          <div class="mt-2 text-2xl font-black text-indigo-700">
+            {{ (supplies|length) if supplies else 0 }} compras
+          </div>
+          <p class="text-[11px] text-slate-400 mt-1">Con soporte fotográfico adjunto</p>
+        </div>
+
+        <div class="bg-white p-5 rounded-3xl border border-slate-200 shadow-xs">
+          <div class="flex justify-between items-center text-slate-500 text-xs font-semibold">
+            <span>Inversión en Mercancía (COP)</span>
+            <i class="fas fa-coins text-emerald-500 text-base"></i>
+          </div>
+          <div class="mt-2 text-2xl font-black text-emerald-700">
+            {{ (total_investment or 0.0)|format_cop }}
+          </div>
+          <p class="text-[11px] text-slate-400 mt-1">Costo total acumulado en compras</p>
+        </div>
+      </div>
+
+      <!-- Sub-pestañas: Historial de Compras vs Directorio de Proveedores -->
+      <div class="bg-white p-4 rounded-3xl border border-slate-200 shadow-xs flex items-center justify-between">
+        <div class="flex items-center space-x-2 bg-slate-100 p-1 rounded-2xl">
+          <button 
+            type="button" 
+            onclick="switchSuppliesSubTab('invoices')" 
+            id="subtab-btn-invoices" 
+            class="px-4 py-2 rounded-xl text-xs font-bold transition bg-white text-slate-900 shadow-xs flex items-center space-x-2"
+          >
+            <i class="fas fa-file-invoice"></i>
+            <span>Historial de Compras (Facturas)</span>
+            <span class="bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-full text-[10px] font-black">
+              {{ (supplies|length) if supplies else 0 }}
+            </span>
+          </button>
+
+          <button 
+            type="button" 
+            onclick="switchSuppliesSubTab('directory')" 
+            id="subtab-btn-directory" 
+            class="px-4 py-2 rounded-xl text-xs font-bold transition text-slate-600 hover:text-slate-900 flex items-center space-x-2"
+          >
+            <i class="fas fa-address-book"></i>
+            <span>Directorio de Proveedores</span>
+            <span class="bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full text-[10px] font-black">
+              {{ (providers|length) if providers else 0 }}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 1. TABLA: HISTORIAL DE FACTURAS DE INGRESO -->
+      <div id="subtab-view-invoices" class="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-xs">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs text-slate-600">
+            <thead class="bg-slate-50 text-slate-700 font-bold uppercase tracking-wider text-[11px] border-b border-slate-200">
+              <tr>
+                <th class="py-3.5 px-4">N° Factura</th>
+                <th class="py-3.5 px-4">Fecha</th>
+                <th class="py-3.5 px-4">Proveedor</th>
+                <th class="py-3.5 px-4 text-center">Ítems Recibidos</th>
+                <th class="py-3.5 px-4 text-right">Total Factura (COP)</th>
+                <th class="py-3.5 px-4 text-center">Foto Comprobante</th>
+                <th class="py-3.5 px-4 text-right">Detalle</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              {% for s in supplies %}
+              <tr class="hover:bg-slate-50/80 transition">
+                <td class="py-3 px-4 font-mono font-black text-indigo-700">
+                  {{ s.invoice_number }}
+                </td>
+                <td class="py-3 px-4 text-slate-500">
+                  {{ s.created_at|format_datetime }}
+                </td>
+                <td class="py-3 px-4">
+                  <div class="font-bold text-slate-900">{{ s.provider_name or 'Sin especificar' }}</div>
+                  {% if s.provider_company %}
+                  <div class="text-[10px] text-slate-400 font-semibold">{{ s.provider_company }}</div>
+                  {% endif %}
+                </td>
+                <td class="py-3 px-4 text-center">
+                  <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-50 text-indigo-700 border border-indigo-100">
+                    {{ s.items_count or 0 }} productos
+                  </span>
+                </td>
+                <td class="py-3 px-4 text-right font-black text-slate-900 text-sm">
+                  {{ (s.total_cost or 0)|format_cop }}
+                </td>
+                <td class="py-3 px-4 text-center">
+                  {% if s.invoice_image %}
+                  <button 
+                    type="button" 
+                    onclick="viewSupplyDetail({{ s.id }})" 
+                    class="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold transition"
+                  >
+                    <i class="fas fa-image"></i>
+                    <span>Ver Foto</span>
+                  </button>
+                  {% else %}
+                  <span class="text-slate-400 text-[11px]">Sin foto</span>
+                  {% endif %}
+                </td>
+                <td class="py-3 px-4 text-right">
+                  <button 
+                    type="button" 
+                    onclick="viewSupplyDetail({{ s.id }})" 
+                    class="p-2 text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 rounded-lg transition" 
+                    title="Ver Detalle Completo"
+                  >
+                    <i class="fas fa-eye text-sm"></i>
+                  </button>
+                </td>
+              </tr>
+              {% else %}
+              <tr>
+                <td colspan="7" class="py-12 text-center text-slate-400">
+                  <i class="fas fa-file-invoice text-3xl mb-2 opacity-50 block"></i>
+                  Aún no se han registrado ingresos de mercancía. Haz clic en <strong>+ Ingresar Mercancía</strong> para comenzar.
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 2. DIRECTORIO DE PROVEEDORES -->
+      <div id="subtab-view-directory" class="hidden space-y-4">
+        
+        <!-- Barra de Filtros Rápida: Todos / Activos / Inactivos -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-slate-200 shadow-2xs">
+          <div class="flex items-center space-x-1.5 text-xs font-bold">
+            <button 
+              type="button" 
+              onclick="filterProvidersDirectory('all')" 
+              id="filter-prov-all" 
+              class="prov-filter-btn px-3 py-1.5 rounded-xl bg-slate-900 text-white transition shadow-2xs"
+            >
+              Todos ({{ providers|length }})
+            </button>
+            <button 
+              type="button" 
+              onclick="filterProvidersDirectory('active')" 
+              id="filter-prov-active" 
+              class="prov-filter-btn px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
+            >
+              Activos ({{ active_providers|length }})
+            </button>
+            <button 
+              type="button" 
+              onclick="filterProvidersDirectory('inactive')" 
+              id="filter-prov-inactive" 
+              class="prov-filter-btn px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
+            >
+              Inactivos ({{ inactive_providers|length }})
+            </button>
+          </div>
+          <span class="text-[11px] text-slate-400 font-medium hidden sm:inline">
+            <i class="fas fa-shield-alt text-emerald-500 mr-1"></i>Los proveedores desactivados se ocultan de compras nuevas sin perder historial.
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" id="providers-grid">
+          {% for prov in providers %}
+          <div 
+            class="provider-card bg-white p-5 rounded-3xl border border-slate-200 shadow-xs flex flex-col justify-between space-y-3 transition" 
+            data-active="{{ 'true' if prov.activo else 'false' }}"
+          >
+            <div>
+              <div class="flex justify-between items-start">
+                <div>
+                  <h3 class="font-extrabold text-slate-900 text-sm">{{ prov.name }}</h3>
+                  {% if prov.company %}
+                  <span class="text-[11px] font-bold text-indigo-600">{{ prov.company }}</span>
+                  {% endif %}
+                </div>
+                <div class="flex items-center space-x-1.5">
+                  {% if prov.activo %}
+                  <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1"></span>Activo
+                  </span>
+                  {% else %}
+                  <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-50 text-rose-700 border border-rose-200">
+                    <span class="w-1.5 h-1.5 rounded-full bg-rose-500 mr-1"></span>Inactivo
+                  </span>
+                  {% endif %}
+                  <span class="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center text-xs">
+                    <i class="fas fa-building"></i>
+                  </span>
+                </div>
+              </div>
+
+              <div class="mt-3 space-y-1.5 text-xs text-slate-600">
+                {% if prov.contact %}
+                <div class="flex items-center space-x-2 text-[11px]">
+                  <i class="fas fa-user text-slate-400 w-3.5"></i>
+                  <span>Contacto: <strong>{{ prov.contact }}</strong></span>
+                </div>
+                {% endif %}
+                {% if prov.phone %}
+                <div class="flex items-center space-x-2 text-[11px]">
+                  <i class="fas fa-phone text-emerald-500 w-3.5"></i>
+                  <span>{{ prov.phone }}</span>
+                </div>
+                {% endif %}
+                {% if prov.email %}
+                <div class="flex items-center space-x-2 text-[11px]">
+                  <i class="fas fa-envelope text-blue-500 w-3.5"></i>
+                  <span>{{ prov.email }}</span>
+                </div>
+                {% endif %}
+                {% if prov.address %}
+                <div class="flex items-center space-x-2 text-[11px]">
+                  <i class="fas fa-location-dot text-rose-500 w-3.5"></i>
+                  <span>{{ prov.address }}</span>
+                </div>
+                {% endif %}
+              </div>
+            </div>
+
+            <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+              <span>Registrado: {{ prov.created_at|format_date }}</span>
+              <div class="flex items-center space-x-2">
+                {% if prov.activo %}
+                <form method="POST" action="/admin/provider/toggle/{{ prov.id }}" onsubmit="return confirm('¿Desactivar al proveedor \'{{ prov.name }}\'? Se ocultará de la lista de compras pero su historial se mantendrá intacto.');" class="inline">
+                  <button type="submit" class="text-rose-500 hover:text-rose-700 font-bold transition flex items-center space-x-1" title="Desactivar proveedor">
+                    <i class="fas fa-ban"></i>
+                    <span>Desactivar</span>
+                  </button>
+                </form>
+                <button 
+                  type="button" 
+                  onclick="openCreateSupplyWithProvider({{ prov.id }})" 
+                  class="text-indigo-600 hover:text-indigo-800 font-bold transition flex items-center space-x-1"
+                >
+                  <i class="fas fa-plus"></i>
+                  <span>Comprar</span>
+                </button>
+                {% else %}
+                <form method="POST" action="/admin/provider/toggle/{{ prov.id }}" class="inline">
+                  <button type="submit" class="text-emerald-600 hover:text-emerald-800 font-bold transition flex items-center space-x-1" title="Reactivar proveedor">
+                    <i class="fas fa-rotate-left"></i>
+                    <span>Reactivar</span>
+                  </button>
+                </form>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+          {% else %}
+          <div class="col-span-full py-12 text-center text-slate-400 bg-white rounded-3xl border border-slate-200 p-8">
+            <i class="fas fa-truck text-3xl mb-2 opacity-50 block"></i>
+            No hay proveedores registrados aún. Haz clic en <strong>+ Registrar Proveedor</strong>.
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- SECCIÓN 6: MANTENIMIENTO Y BASE DE DATOS                  -->
+    <!-- ========================================================= -->
+    <section id="section-mantenimiento" class="admin-tab-content space-y-6 hidden">
+      
+      <!-- Header Mantenimiento -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
+        <div>
+          <h1 class="text-2xl font-black text-slate-900">Mantenimiento y Base de Datos</h1>
+          <p class="text-xs text-slate-500 mt-0.5">Herramientas de sincronización estructural, diagnósticos y reinicio controlado del sistema.</p>
+        </div>
+        <div class="flex items-center space-x-2">
+          <span class="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
+            <i class="fas fa-shield-halved text-amber-600"></i>
+            <span>Acceso Administrativo</span>
+          </span>
+        </div>
+      </div>
+
+      <!-- Banner Informativo -->
+      <div class="p-5 bg-gradient-to-r from-slate-900 to-indigo-950 rounded-3xl text-white shadow-md border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="space-y-1">
+          <div class="flex items-center space-x-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+            <h3 class="font-extrabold text-sm sm:text-base">Centro de Control de Infraestructura</h3>
+          </div>
+          <p class="text-xs text-slate-300 max-w-2xl leading-relaxed">
+            Utiliza estas herramientas para gestionar el esquema de la base de datos PostgreSQL en producción (Neon) o restaurar el entorno operativo si deseas reiniciar el ciclo de ventas e inventario.
+          </p>
+        </div>
+        <div class="shrink-0">
+          <span class="px-3.5 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700 text-xs font-mono font-bold text-slate-300">
+            Neon PostgreSQL / SQLite
+          </span>
+        </div>
+      </div>
+
+      <!-- Cuadrícula de Herramientas -->
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+
+        <!-- HERRAMIENTA 1: Sincronizar Base de Datos -->
+        <div class="bg-white rounded-3xl border border-slate-200 p-6 shadow-xs flex flex-col justify-between space-y-6">
+          <div class="space-y-4">
+            <div class="flex items-start justify-between">
+              <div class="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-600 flex items-center justify-center text-xl">
+                <i class="fas fa-database"></i>
+              </div>
+              <span class="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <i class="fas fa-shield-check"></i>
+                <span>Modo Seguro</span>
+              </span>
+            </div>
+
+            <div>
+              <h3 class="text-base font-extrabold text-slate-900">Sincronizar Base de Datos</h3>
+              <p class="text-xs text-slate-500 mt-1 leading-relaxed">
+                Ejecuta el script de migración estructural (`init_db()`) para verificar que todas las tablas y columnas necesarias existan en el servidor de base de datos.
+              </p>
+            </div>
+
+            <ul class="text-xs text-slate-600 space-y-2 bg-slate-50 p-4 rounded-2xl border border-slate-100">
+              <li class="flex items-center space-x-2">
+                <i class="fas fa-check text-emerald-500 text-xs"></i>
+                <span><strong>No borra ningún dato:</strong> Conserva productos, ventas y configuraciones.</span>
+              </li>
+              <li class="flex items-center space-x-2">
+                <i class="fas fa-check text-emerald-500 text-xs"></i>
+                <span><strong>Crea columnas faltantes:</strong> Agrega 'activo', 'stock', 'cost_price'.</span>
+              </li>
+              <li class="flex items-center space-x-2">
+                <i class="fas fa-check text-emerald-500 text-xs"></i>
+                <span><strong>Crea tablas faltantes:</strong> Tablas 'providers', 'supplies', 'supply_items'.</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="pt-4 border-t border-slate-100">
+            <a 
+              href="/admin/force-migration" 
+              class="w-full flex items-center justify-center space-x-2 py-3 px-4 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black rounded-xl text-xs transition shadow-sm"
+            >
+              <i class="fas fa-rotate"></i>
+              <span>Sincronizar Estructura Ahora</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- HERRAMIENTA 2: Cierre Contable del Mes -->
+        <div class="bg-white rounded-3xl border border-indigo-200 p-6 shadow-xs flex flex-col justify-between space-y-6">
+          <div class="space-y-4">
+            <div class="flex items-start justify-between">
+              <div class="w-12 h-12 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 flex items-center justify-center text-xl">
+                <i class="fas fa-calendar-check"></i>
+              </div>
+              <span class="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                <i class="fas fa-archive"></i>
+                <span>Histórico Seguro</span>
+              </span>
+            </div>
+
+            <div>
+              <h3 class="text-base font-extrabold text-slate-900">Cierre Contable del Mes</h3>
+              <p class="text-xs text-slate-500 mt-1 leading-relaxed">
+                Archiva las ventas y compras registradas hasta la fecha para iniciar un nuevo periodo contable limpio en el panel.
+              </p>
+            </div>
+
+            <ul class="text-xs text-slate-600 space-y-2 bg-slate-50 p-4 rounded-2xl border border-slate-100">
+              <li class="flex items-center space-x-2">
+                <i class="fas fa-check text-emerald-500 text-xs"></i>
+                <span><strong>No borra registros:</strong> Marca las operaciones como archivadas.</span>
+              </li>
+              <li class="flex items-center space-x-2">
+                <i class="fas fa-check text-emerald-500 text-xs"></i>
+                <span><strong>Reinicia métricas:</strong> El balance mensual vuelve a iniciar desde cero.</span>
+              </li>
+              <li class="flex items-center space-x-2">
+                <i class="fas fa-check text-emerald-500 text-xs"></i>
+                <span><strong>Auditoría completa:</strong> Todos los datos permanecen en <em>Reportes</em>.</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="pt-4 border-t border-slate-100">
+            <form 
+              method="POST" 
+              action="/admin/close-month" 
+              onsubmit="return confirm('¿Confirmas el Cierre Contable del Mes en curso?\n\nEsta acción archivará las ventas y compras registradas hasta hoy para iniciar un nuevo periodo contable en cero.\n\nTodos los registros se conservarán intactos en la sección de Reportes e Histórico.\n\n¿Deseas continuar?');"
+            >
+              <button 
+                type="submit" 
+                class="w-full flex items-center justify-center space-x-2 py-3 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-black rounded-xl text-xs transition shadow-sm"
+              >
+                <i class="fas fa-folder-arrow-down"></i>
+                <span>Forzar Cierre Contable Ahora</span>
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <!-- HERRAMIENTA 3: Formatear Sistema (Zona de Peligro) -->
+        <div class="bg-white rounded-3xl border border-rose-200 p-6 shadow-xs flex flex-col justify-between space-y-6 relative overflow-hidden">
+          <div class="absolute top-0 right-0 w-32 h-32 bg-rose-500/5 rounded-full blur-2xl pointer-events-none"></div>
+
+          <div class="space-y-4 relative">
+            <div class="flex items-start justify-between">
+              <div class="w-12 h-12 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-600 flex items-center justify-center text-xl">
+                <i class="fas fa-triangle-exclamation"></i>
+              </div>
+              <span class="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                <i class="fas fa-fire"></i>
+                <span>Zona de Peligro</span>
+              </span>
+            </div>
+
+            <div>
+              <h3 class="text-base font-extrabold text-slate-900">Formatear Sistema (Reset Total)</h3>
+              <p class="text-xs text-slate-500 mt-1 leading-relaxed">
+                Elimina permanentemente todo el historial de ventas, facturas, productos, compras y proveedores. Vuelve a generar las tablas limpias para iniciar un nuevo ciclo desde cero.
+              </p>
+            </div>
+
+            <ul class="text-xs text-slate-600 space-y-2 bg-rose-50/60 p-4 rounded-2xl border border-rose-100">
+              <li class="flex items-center space-x-2 text-rose-700 font-semibold">
+                <i class="fas fa-trash-can text-rose-500 text-xs"></i>
+                <span>Vacía: <code>sales</code>, <code>supplies</code>, <code>providers</code> y <code>products</code>.</span>
+              </li>
+              <li class="flex items-center space-x-2 text-slate-700">
+                <i class="fas fa-user-shield text-emerald-600 text-xs"></i>
+                <span><strong>Conserva usuarios:</strong> Los accesos de administrador y cajero NO se borran.</span>
+              </li>
+              <li class="flex items-center space-x-2 text-rose-600 font-bold">
+                <i class="fas fa-circle-exclamation text-rose-500 text-xs"></i>
+                <span>Esta acción es irreversible y no se puede deshacer.</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="pt-4 border-t border-slate-100 relative">
+            <form 
+              method="POST" 
+              action="/admin/reset-database" 
+              onsubmit="return confirm('¿Estás COMPLETAMENTE SEGURO de formatear el sistema?\n\nEsta acción eliminará todas las ventas, productos, compras y proveedores de forma permanente.\n\nLos usuarios de acceso se mantendrán intactos.\n\n¿Deseas continuar?');"
+            >
+              <button 
+                type="submit" 
+                class="w-full flex items-center justify-center space-x-2 py-3 px-4 bg-rose-600 hover:bg-rose-700 text-white font-black rounded-xl text-xs transition shadow-md shadow-rose-600/30"
+              >
+                <i class="fas fa-trash-can"></i>
+                <span>Formatear Sistema (Peligro)</span>
+              </button>
+            </form>
+          </div>
+        </div>
+
+      </div>
+
+    </section>
+
+  </main>
+</div>
+
+<!-- ============================================================== -->
+<!-- 3. MODAL FLOTANTE: CREAR NUEVO PRODUCTO                        -->
+<!-- ============================================================== -->
+<div id="create-product-modal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+  <div class="bg-white rounded-3xl max-w-2xl w-full overflow-hidden shadow-2xl animate-fade-in relative max-h-[90vh] flex flex-col">
+    
+    <!-- Header Modal -->
+    <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+      <div class="flex items-center space-x-2.5">
+        <div class="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white text-xs">
+          <i class="fas fa-plus"></i>
+        </div>
+        <div>
+          <h3 class="font-extrabold text-slate-900 text-sm sm:text-base">Agregar Nuevo Producto</h3>
+          <p class="text-[11px] text-slate-500">Moneda Base: Peso Colombiano (COP)</p>
+        </div>
+      </div>
+      <button onclick="closeCreateProductModal()" class="w-8 h-8 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition">
+        <i class="fas fa-times text-sm"></i>
+      </button>
+    </div>
+
+    <!-- Formulario Crear Producto -->
+    <form action="/admin/product/add" method="POST" enctype="multipart/form-data" class="overflow-y-auto p-4 sm:p-6 space-y-4 flex-1">
+      
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Nombre del Producto *</label>
+          <input type="text" name="name" required placeholder="Ej: Zapatillas Urban Confort" class="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-hidden font-semibold">
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Categoría *</label>
+          <select name="category" class="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-hidden font-semibold">
+            {% for cat in categories %}
+            <option value="{{ cat.name }}">{{ cat.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Precio Venta (COP) *</label>
+          <input 
+            type="number" 
+            step="any" 
+            min="0" 
+            name="price" 
+            required 
+            placeholder="Ej: 85000"
+            class="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-indigo-700 focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+            oninput="previewCurrency(this.value, 'create-price-preview')"
+          >
+          <span id="create-price-preview" class="text-[10px] font-bold text-slate-500 block mt-1"></span>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Costo Proveedor (COP)</label>
+          <input 
+            type="number" 
+            step="any" 
+            min="0" 
+            name="cost_price" 
+            value="0" 
+            placeholder="Ej: 50000" 
+            class="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-700 focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+          >
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Precio Anterior (COP)</label>
+          <input type="number" step="any" min="0" name="original_price" placeholder="Opcional para oferta" class="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-hidden">
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Stock Disponible *</label>
+          <input type="number" step="1" min="0" name="stock" value="10" required class="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:outline-hidden">
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Distintivo / Etiqueta</label>
+          <input type="text" name="badge" placeholder="Oferta, Top, Nuevo..." class="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-hidden">
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Subir Imagen o URL</label>
+          <input type="file" name="image_file" accept="image/*" class="w-full text-xs p-1.5 bg-slate-50 border border-slate-200 rounded-xl file:mr-2 file:py-1 file:px-2 file:rounded-md file:border-0 file:text-[10px] file:font-semibold file:bg-indigo-50 file:text-indigo-700">
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold text-slate-700 mb-1">O pegar enlace web de la imagen (URL)</label>
+        <input type="url" name="image_url" placeholder="https://ejemplo.com/foto.jpg" class="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-hidden">
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold text-slate-700 mb-1">Descripción del Producto</label>
+        <textarea name="description" rows="3" placeholder="Detalles, materiales, garantía o tallas..." class="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"></textarea>
+      </div>
+
+      <!-- Botones -->
+      <div class="pt-3 border-t border-slate-200 flex items-center justify-end space-x-2">
+        <button type="button" onclick="closeCreateProductModal()" class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition">
+          Cancelar
+        </button>
+        <button type="submit" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs shadow-md shadow-indigo-200 transition">
+          Guardar y Publicar
+        </button>
+      </div>
+
+    </form>
+  </div>
+</div>
+
+<!-- ============================================================== -->
+<!-- 4. MODAL FLOTANTE: EDITAR PRODUCTO                             -->
+<!-- ============================================================== -->
+<div id="edit-product-modal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+  <div class="bg-white rounded-3xl max-w-2xl w-full overflow-hidden shadow-2xl animate-fade-in relative max-h-[90vh] flex flex-col">
+    
+    <!-- Header Modal -->
+    <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+      <div class="flex items-center space-x-2.5">
+        <div class="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white text-xs">
+          <i class="fas fa-edit"></i>
+        </div>
+        <div>
+          <h3 class="font-extrabold text-slate-900 text-sm sm:text-base">Editar Producto</h3>
+          <p class="text-[11px] text-slate-500">Actualiza datos, stock, precio en COP y estado</p>
+        </div>
+      </div>
+      <button onclick="closeEditProductModal()" class="w-8 h-8 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition">
+        <i class="fas fa-times text-sm"></i>
+      </button>
+    </div>
+
+    <!-- Formulario Edición -->
+    <form id="edit-product-form" action="" method="POST" enctype="multipart/form-data" class="overflow-y-auto p-4 sm:p-6 space-y-4 flex-1">
+      
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Nombre del Producto *</label>
+          <input type="text" name="name" id="edit-name" required class="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-hidden font-semibold">
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Categoría *</label>
+          <select name="category" id="edit-category" class="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-hidden font-semibold">
+            {% for cat in categories %}
+            <option value="{{ cat.name }}">{{ cat.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Precio Venta (COP) *</label>
+          <input 
+            type="number" 
+            step="any" 
+            min="0" 
+            name="price" 
+            id="edit-price" 
+            required 
+            class="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-indigo-700 focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+            oninput="previewCurrency(this.value, 'edit-price-preview')"
+          >
+          <span id="edit-price-preview" class="text-[10px] font-bold text-slate-500 block mt-1"></span>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Costo Proveedor (COP)</label>
+          <input 
+            type="number" 
+            step="any" 
+            min="0" 
+            name="cost_price" 
+            id="edit-cost-price" 
+            placeholder="0"
+            class="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-700 focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+          >
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Precio Anterior (COP)</label>
+          <input type="number" step="any" min="0" name="original_price" id="edit-original-price" class="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-hidden">
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Stock Disponible *</label>
+          <input type="number" step="1" min="0" name="stock" id="edit-stock" required class="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:outline-hidden">
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Distintivo / Etiqueta</label>
+          <input type="text" name="badge" id="edit-badge" placeholder="Oferta, Top, Nuevo..." class="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-hidden">
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Estado de Publicación</label>
+          <select name="is_active" id="edit-is-active" class="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-hidden font-semibold">
+            <option value="1">Activo (Visible en Catálogo y POS)</option>
+            <option value="0">Inactivo / Pausado (Oculto)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Imagen -->
+      <div class="p-3 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-2">
+        <label class="block text-xs font-bold text-slate-700">Imagen del Producto</label>
+        <div class="flex items-center space-x-3">
+          <img id="edit-image-preview" src="" alt="Vista previa" class="w-14 h-14 object-cover rounded-xl border border-slate-200 shrink-0">
+          <div class="flex-1 space-y-2">
+            <input type="url" name="image_url" id="edit-image-url" placeholder="https://ejemplo.com/foto.jpg" class="w-full text-xs p-2 bg-white border border-slate-200 rounded-lg focus:ring-1 focus:ring-indigo-500 focus:outline-hidden">
+            <input type="file" name="image_file" accept="image/*" class="w-full text-xs p-1 bg-white border border-slate-200 rounded-lg file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-[10px] file:font-semibold file:bg-indigo-50 file:text-indigo-700">
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold text-slate-700 mb-1">Descripción</label>
+        <textarea name="description" id="edit-description" rows="3" class="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"></textarea>
+      </div>
+
+      <!-- Botones -->
+      <div class="pt-3 border-t border-slate-200 flex items-center justify-end space-x-2">
+        <button type="button" onclick="closeEditProductModal()" class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition">
+          Cancelar
+        </button>
+        <button type="submit" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs shadow-md shadow-indigo-200 transition">
+          Guardar Cambios
+        </button>
+      </div>
+
+    </form>
+  </div>
+</div>
+
+<!-- ============================================================== -->
+<!-- 5. MODAL FLOTANTE: REGISTRAR PROVEEDOR                         -->
+<!-- ============================================================== -->
+<div id="create-provider-modal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+  <div class="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl animate-fade-in relative max-h-[90vh] flex flex-col">
+    
+    <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+      <div class="flex items-center space-x-2.5">
+        <div class="w-8 h-8 rounded-lg bg-slate-900 flex items-center justify-center text-white text-xs">
+          <i class="fas fa-truck"></i>
+        </div>
+        <div>
+          <h3 class="font-extrabold text-slate-900 text-sm sm:text-base">Registrar Nuevo Proveedor</h3>
+          <p class="text-[11px] text-slate-500">Datos comerciales y de contacto</p>
+        </div>
+      </div>
+      <button onclick="closeCreateProviderModal()" class="w-8 h-8 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition">
+        <i class="fas fa-times text-sm"></i>
+      </button>
+    </div>
+
+    <form action="/admin/provider/add" method="POST" class="overflow-y-auto p-4 sm:p-6 space-y-3.5 flex-1 text-xs">
+      <div>
+        <label class="block font-bold text-slate-700 mb-1">Nombre / Razón Social *</label>
+        <input type="text" name="name" required placeholder="Ej: Distribuidora Los Andes S.A.S." class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold focus:ring-2 focus:ring-indigo-500 focus:outline-hidden">
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Empresa o Marca</label>
+          <input type="text" name="company" placeholder="Ej: Nike Mayorista" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-hidden">
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Persona de Contacto</label>
+          <input type="text" name="contact" placeholder="Ej: Carlos Gómez" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-hidden">
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Teléfono / WhatsApp</label>
+          <input type="text" name="phone" placeholder="+57 310 9876543" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-hidden">
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Correo Electrónico</label>
+          <input type="email" name="email" placeholder="ventas@proveedor.com" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-hidden">
+        </div>
+      </div>
+
+      <div>
+        <label class="block font-bold text-slate-700 mb-1">Dirección / Ubicación</label>
+        <input type="text" name="address" placeholder="Calle 45 # 12-30, Bodega 4" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-hidden">
+      </div>
+
+      <div class="pt-3 border-t border-slate-200 flex items-center justify-end space-x-2">
+        <button type="button" onclick="closeCreateProviderModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition">
+          Cancelar
+        </button>
+        <button type="submit" class="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl shadow-md transition">
+          Registrar Proveedor
+        </button>
+      </div>
+    </form>
+
+  </div>
+</div>
+
+<!-- ============================================================== -->
+<!-- 6. MODAL FLOTANTE: INGRESAR MERCANCÍA (FACTURA DE COMPRA)      -->
+<!-- ============================================================== -->
+<div id="create-supply-modal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+  <div class="bg-white rounded-3xl max-w-3xl w-full overflow-hidden shadow-2xl animate-fade-in relative max-h-[92vh] flex flex-col">
+    
+    <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-indigo-50/70">
+      <div class="flex items-center space-x-2.5">
+        <div class="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white text-xs">
+          <i class="fas fa-boxes-packing"></i>
+        </div>
+        <div>
+          <h3 class="font-extrabold text-slate-900 text-sm sm:text-base">Ingresar Mercancía de Proveedor</h3>
+          <p class="text-[11px] text-slate-500">Aumenta stock y actualiza costos automáticamente</p>
+        </div>
+      </div>
+      <button onclick="closeCreateSupplyModal()" class="w-8 h-8 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition">
+        <i class="fas fa-times text-sm"></i>
+      </button>
+    </div>
+
+    <form id="create-supply-form" action="/admin/supply/add" method="POST" enctype="multipart/form-data" onsubmit="return validateAndSubmitSupply(event)" class="overflow-y-auto p-4 sm:p-6 space-y-4 flex-1 text-xs">
+      
+      <!-- Fila 1: Proveedor y Número de Factura -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Proveedor *</label>
+          <div class="flex space-x-1.5">
+            <select name="provider_id" id="supply-provider-select" required class="flex-1 p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500 focus:outline-hidden">
+              <option value="">-- Seleccionar Proveedor --</option>
+              {% for prov in (active_providers if active_providers is defined else providers) %}
+              <option value="{{ prov.id }}">{{ prov.name }} {% if prov.company %}({{ prov.company }}){% endif %}</option>
+              {% endfor %}
+            </select>
+            <button type="button" onclick="openCreateProviderModal()" class="px-2.5 py-2 bg-slate-100 hover:bg-slate-200 rounded-xl text-slate-700 font-bold" title="Nuevo Proveedor">
+              <i class="fas fa-plus"></i>
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">N° de Factura del Proveedor *</label>
+          <input type="text" name="invoice_number" id="supply-invoice-number" required placeholder="Ej: FAC-9823 o #00128" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500 focus:outline-hidden">
+        </div>
+      </div>
+
+      <!-- Fila 2: Foto de la Factura (Soporte cámara / archivo) -->
+      <div class="p-3 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-2">
+        <div class="flex justify-between items-center">
+          <label class="font-bold text-slate-700">Foto o Comprobante de la Factura (Cámara / Archivo)</label>
+          <span class="text-[10px] text-slate-400">Recomendado para auditoría</span>
+        </div>
+        <div class="flex items-center space-x-3">
+          <div class="w-16 h-16 rounded-xl border border-slate-200 bg-white overflow-hidden flex items-center justify-center shrink-0">
+            <img id="supply-img-preview" src="/static/icons/icon-192.png" alt="Factura" class="w-full h-full object-cover hidden">
+            <i id="supply-img-icon" class="fas fa-camera text-slate-300 text-xl"></i>
+          </div>
+          <div class="flex-1 space-y-1.5">
+            <input 
+              type="file" 
+              name="invoice_file" 
+              id="supply-file-input"
+              accept="image/*" 
+              capture="environment"
+              onchange="previewSupplyImage(this)"
+              class="w-full text-xs p-1.5 bg-white border border-slate-200 rounded-xl file:mr-2 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-[10px] file:font-bold file:bg-indigo-50 file:text-indigo-700"
+            >
+            <input type="url" name="invoice_image" id="supply-url-input" placeholder="O pegar enlace web de la foto (URL)" class="w-full p-2 bg-white border border-slate-200 rounded-lg text-[11px] focus:outline-hidden">
+          </div>
+        </div>
+      </div>
+
+      <!-- Fila 3: Tabla Dinámica de Productos Entrantes -->
+      <div class="space-y-2">
+        <div class="flex items-center justify-between">
+          <label class="font-extrabold text-slate-800 text-sm">Productos que ingresan en esta Factura</label>
+          <button 
+            type="button" 
+            onclick="addSupplyRow()" 
+            class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg text-xs transition flex items-center space-x-1"
+          >
+            <i class="fas fa-plus"></i>
+            <span>+ Agregar Producto</span>
+          </button>
+        </div>
+
+        <div class="border border-slate-200 rounded-2xl overflow-hidden bg-white shadow-2xs">
+          <div class="overflow-x-auto max-h-60">
+            <table class="w-full text-left text-xs text-slate-600">
+              <thead class="bg-slate-50 text-slate-700 font-bold uppercase tracking-wider text-[10px] border-b border-slate-200 sticky top-0 z-10">
+                <tr>
+                  <th class="py-2.5 px-3">Producto</th>
+                  <th class="py-2.5 px-3 w-24 text-center">Cantidad (+)</th>
+                  <th class="py-2.5 px-3 w-32">Costo Unitario (COP)</th>
+                  <th class="py-2.5 px-3 w-32 text-right">Subtotal</th>
+                  <th class="py-2.5 px-2 w-10 text-center"></th>
+                </tr>
+              </thead>
+              <tbody id="supply-items-tbody" class="divide-y divide-slate-100">
+                <!-- Filas dinámicas generadas en JavaScript -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Total de la Compra -->
+        <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 flex justify-between items-center">
+          <span class="font-bold text-slate-600">Total Inversión de la Factura:</span>
+          <span id="supply-total-cop-display" class="font-black text-indigo-700 text-base">0 COP</span>
+        </div>
+      </div>
+
+      <!-- Fila 4: Notas / Observaciones -->
+      <div>
+        <label class="block font-bold text-slate-700 mb-1">Notas u Observaciones</label>
+        <textarea name="notes" rows="2" placeholder="Observaciones de entrega, forma de pago o estado de mercancía..." class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"></textarea>
+      </div>
+
+      <!-- Alerta Informativa de Impacto -->
+      <div class="p-3 bg-emerald-50 rounded-xl border border-emerald-200 text-[11px] text-emerald-900 flex items-start space-x-2">
+        <i class="fas fa-info-circle text-emerald-600 mt-0.5 shrink-0"></i>
+        <span>Al guardar: El sistema sumará automáticamente el stock a cada producto y actualizará su campo <strong>cost_price</strong> con el nuevo costo unitario ingresado.</span>
+      </div>
+
+      <!-- Input oculto serializado para los ítems -->
+      <input type="hidden" name="items_json" id="supply-items-json" value="[]">
+
+      <!-- Botones del Modal -->
+      <div class="pt-3 border-t border-slate-200 flex items-center justify-end space-x-2">
+        <button type="button" onclick="closeCreateSupplyModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition">
+          Cancelar
+        </button>
+        <button type="submit" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-md transition flex items-center space-x-1.5">
+          <i class="fas fa-check-circle"></i>
+          <span>Registrar Ingreso de Mercancía</span>
+        </button>
+      </div>
+
+    </form>
+
+  </div>
+</div>
+
+<!-- ============================================================== -->
+<!-- 6B. MODAL LIGHTBOX: VER DESGLOSE DE FACTURA DE VENTA           -->
+<!-- ============================================================== -->
+<div id="view-sale-modal" class="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+  <div class="bg-white rounded-3xl max-w-2xl w-full overflow-hidden shadow-2xl animate-fade-in relative max-h-[92vh] flex flex-col">
+    
+    <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/80">
+      <div class="flex items-center space-x-2.5">
+        <div class="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white text-xs">
+          <i class="fas fa-file-invoice"></i>
+        </div>
+        <div>
+          <h3 class="font-extrabold text-slate-900 text-sm sm:text-base">Detalle de Factura de Venta</h3>
+          <p id="view-sale-subtitle" class="text-[11px] text-slate-500">Desglose de productos y pago</p>
+        </div>
+      </div>
+      <button type="button" onclick="closeViewSaleModal()" class="w-8 h-8 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition cursor-pointer">
+        <i class="fas fa-times text-sm"></i>
+      </button>
+    </div>
+
+    <div class="p-4 sm:p-6 overflow-y-auto space-y-4 text-xs flex-1">
+      
+      <!-- Resumen de Datos -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3.5 bg-slate-50 rounded-2xl border border-slate-200">
+        <div>
+          <span class="text-[10px] text-slate-400 font-bold uppercase block">N° Factura:</span>
+          <span id="view-sale-number" class="font-mono font-black text-indigo-700 text-xs">-</span>
+        </div>
+        <div>
+          <span class="text-[10px] text-slate-400 font-bold uppercase block">Fecha y Hora:</span>
+          <span id="view-sale-date" class="font-semibold text-slate-700 text-[11px]">-</span>
+        </div>
+        <div>
+          <span class="text-[10px] text-slate-400 font-bold uppercase block">Cajero:</span>
+          <span id="view-sale-cashier" class="font-bold text-slate-800 text-xs">-</span>
+        </div>
+        <div>
+          <span class="text-[10px] text-slate-400 font-bold uppercase block">Cliente:</span>
+          <span id="view-sale-customer" class="font-bold text-slate-800 text-xs">-</span>
+        </div>
+        <div>
+          <span class="text-[10px] text-slate-400 font-bold uppercase block">Método de Pago:</span>
+          <span id="view-sale-method" class="font-bold text-slate-800 text-xs">-</span>
+        </div>
+        <div>
+          <span class="text-[10px] text-slate-400 font-bold uppercase block">Tasas Aplicadas:</span>
+          <span id="view-sale-rates" class="font-mono font-bold text-slate-700 text-[11px]">-</span>
+        </div>
+      </div>
+
+      <!-- Tabla de Productos Vendidos -->
+      <div>
+        <h4 class="font-bold text-slate-800 mb-1.5 flex items-center space-x-1.5">
+          <i class="fas fa-boxes-stacked text-indigo-600"></i>
+          <span>Productos Vendidos</span>
+        </h4>
+        <div class="border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
+          <table class="w-full text-left text-xs text-slate-600">
+            <thead class="bg-slate-50 text-slate-700 font-bold text-[10px] uppercase border-b border-slate-200">
+              <tr>
+                <th class="py-2.5 px-3">Producto</th>
+                <th class="py-2.5 px-3 text-center">Cantidad</th>
+                <th class="py-2.5 px-3 text-right">Precio Unit. (COP)</th>
+                <th class="py-2.5 px-3 text-right">Subtotal</th>
+              </tr>
+            </thead>
+            <tbody id="view-sale-items-tbody" class="divide-y divide-slate-100">
+              <!-- Ítems -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Totales Multidivisa -->
+      <div class="grid grid-cols-3 gap-2.5 p-3.5 bg-indigo-50/50 rounded-2xl border border-indigo-100 text-center">
+        <div>
+          <span class="text-[10px] text-slate-500 font-bold uppercase block">Total COP</span>
+          <span id="view-sale-total-cop" class="font-mono font-black text-indigo-950 text-sm">-</span>
+        </div>
+        <div>
+          <span class="text-[10px] text-emerald-600 font-bold uppercase block">Total USD</span>
+          <span id="view-sale-total-usd" class="font-mono font-black text-emerald-700 text-sm">-</span>
+        </div>
+        <div>
+          <span class="text-[10px] text-blue-600 font-bold uppercase block">Total VES</span>
+          <span id="view-sale-total-ves" class="font-mono font-black text-blue-700 text-sm">-</span>
+        </div>
+      </div>
+
+      <!-- Notas / Observaciones -->
+      <div id="view-sale-notes-box" class="p-3 bg-slate-50 rounded-xl border border-slate-200 text-[11px] hidden">
+        <strong class="text-slate-700 block mb-0.5">Observaciones:</strong>
+        <p id="view-sale-notes" class="text-slate-600"></p>
+      </div>
+
+    </div>
+
+    <div class="p-4 bg-slate-50 border-t border-slate-200 flex justify-end">
+      <button type="button" onclick="closeViewSaleModal()" class="px-5 py-2 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-xl text-xs transition cursor-pointer">
+        Cerrar
+      </button>
+    </div>
+
+  </div>
+</div>
+
+<!-- ============================================================== -->
+<!-- 7. MODAL LIGHTBOX: VER DETALLE Y COMPROBANTE DE COMPRA         -->
+<!-- ============================================================== -->
+<div id="view-supply-modal" class="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+  <div class="bg-white rounded-3xl max-w-2xl w-full overflow-hidden shadow-2xl animate-fade-in relative max-h-[92vh] flex flex-col">
+    
+    <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/80">
+      <div class="flex items-center space-x-2.5">
+        <div class="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white text-xs">
+          <i class="fas fa-receipt"></i>
+        </div>
+        <div>
+          <h3 class="font-extrabold text-slate-900 text-sm sm:text-base">Detalle de Factura de Compra</h3>
+          <p id="view-supply-subtitle" class="text-[11px] text-slate-500">Comprobante e historial</p>
+        </div>
+      </div>
+      <button onclick="closeViewSupplyModal()" class="w-8 h-8 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition">
+        <i class="fas fa-times text-sm"></i>
+      </button>
+    </div>
+
+    <div class="p-4 sm:p-6 overflow-y-auto space-y-4 text-xs flex-1">
+      
+      <!-- Contenedor Foto de Factura (Lightbox) -->
+      <div id="view-supply-photo-container" class="rounded-2xl border border-slate-200 bg-slate-950 overflow-hidden text-center max-h-72 flex items-center justify-center relative">
+        <img id="view-supply-img" src="" alt="Comprobante de Factura" class="max-h-72 w-auto object-contain mx-auto">
+        <a id="view-supply-img-link" href="#" target="_blank" class="absolute bottom-2 right-2 bg-slate-900/80 text-white text-[10px] px-2 py-1 rounded-md font-bold hover:bg-black">
+          <i class="fas fa-up-right-from-square mr-1"></i> Abrir Original
+        </a>
+      </div>
+
+      <!-- Resumen de Datos -->
+      <div class="grid grid-cols-2 gap-3 p-3 bg-slate-50 rounded-2xl border border-slate-200">
+        <div>
+          <span class="text-[10px] text-slate-400 font-bold uppercase block">Proveedor:</span>
+          <span id="view-supply-provider" class="font-bold text-slate-800 text-xs">-</span>
+        </div>
+        <div>
+          <span class="text-[10px] text-slate-400 font-bold uppercase block">N° Factura:</span>
+          <span id="view-supply-number" class="font-mono font-bold text-indigo-700 text-xs">-</span>
+        </div>
+        <div>
+          <span class="text-[10px] text-slate-400 font-bold uppercase block">Fecha de Registro:</span>
+          <span id="view-supply-date" class="font-semibold text-slate-700 text-[11px]">-</span>
+        </div>
+        <div>
+          <span class="text-[10px] text-slate-400 font-bold uppercase block">Total Compra:</span>
+          <span id="view-supply-total" class="font-black text-slate-900 text-xs">-</span>
+        </div>
+      </div>
+
+      <!-- Tabla de Ítems Entrantes -->
+      <div>
+        <h4 class="font-bold text-slate-800 mb-1.5">Productos Recibidos</h4>
+        <div class="border border-slate-200 rounded-xl overflow-hidden">
+          <table class="w-full text-left text-xs text-slate-600">
+            <thead class="bg-slate-50 text-slate-700 font-bold text-[10px] uppercase border-b border-slate-200">
+              <tr>
+                <th class="py-2 px-3">Producto</th>
+                <th class="py-2 px-3 text-center">Cantidad</th>
+                <th class="py-2 px-3 text-right">Costo Unit. (COP)</th>
+                <th class="py-2 px-3 text-right">Subtotal</th>
+              </tr>
+            </thead>
+            <tbody id="view-supply-items-tbody" class="divide-y divide-slate-100">
+              <!-- Ítems -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Notas -->
+      <div id="view-supply-notes-box" class="p-3 bg-slate-50 rounded-xl border border-slate-200 text-[11px] hidden">
+        <strong class="text-slate-700 block mb-0.5">Notas / Observaciones:</strong>
+        <p id="view-supply-notes" class="text-slate-600"></p>
+      </div>
+
+    </div>
+
+    <div class="p-4 bg-slate-50 border-t border-slate-200 flex justify-end">
+      <button type="button" onclick="closeViewSupplyModal()" class="px-5 py-2 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-xl text-xs transition">
+        Cerrar
+      </button>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  // Tasas del día inyectadas para cálculo en vivo en el admin
+  const ADMIN_RATES = {
+    usd_rate: {{ rates.usd_rate }},
+    ves_rate: {{ rates.ves_rate }},
+    bcv_rate: {{ rates.bcv_rate or 0 }}
+  };
+
+  // 1. Navegación del Sidebar (Dashboard, Inventario, Tasas de Cambio, Ventas, Proveedores, Mantenimiento)
+  function switchAdminTab(tabKey) {
+    // Ocultar todas las secciones
+    const tabs = ['dashboard', 'inventario', 'tasas', 'ventas', 'proveedores', 'mantenimiento'];
+    tabs.forEach(t => {
+      const sec = document.getElementById(`section-${t}`);
+      const btn = document.getElementById(`nav-btn-${t}`);
+      if (sec) sec.classList.add('hidden');
+      if (btn) {
+        btn.className = 'sidebar-nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition text-slate-400 hover:text-white hover:bg-slate-800/80 text-left';
+      }
+    });
+
+    // Mostrar sección seleccionada
+    const activeSec = document.getElementById(`section-${tabKey}`);
+    const activeBtn = document.getElementById(`nav-btn-${tabKey}`);
+    if (activeSec) activeSec.classList.remove('hidden');
+    if (activeBtn) {
+      activeBtn.className = 'sidebar-nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition text-white bg-indigo-600 shadow-md shadow-indigo-600/30 text-left';
+    }
+
+    // Actualizar hash URL sin recargar
+    window.location.hash = tabKey;
+  }
+
+  // 2. Sub-pestañas de Inventario (Activos vs Inactivos)
+  function switchInventoryTab(status) {
+    const activeTable = document.getElementById('inv-table-active');
+    const inactiveTable = document.getElementById('inv-table-inactive');
+    const activeBtn = document.getElementById('inv-tab-active');
+    const inactiveBtn = document.getElementById('inv-tab-inactive');
+
+    if (status === 'active') {
+      activeTable.classList.remove('hidden');
+      inactiveTable.classList.add('hidden');
+      activeBtn.className = 'px-4 py-2 rounded-xl text-xs font-bold transition bg-white text-slate-900 shadow-xs flex items-center space-x-2';
+      inactiveBtn.className = 'px-4 py-2 rounded-xl text-xs font-bold transition text-slate-600 hover:text-slate-900 flex items-center space-x-2';
+    } else {
+      activeTable.classList.add('hidden');
+      inactiveTable.classList.remove('hidden');
+      activeBtn.className = 'px-4 py-2 rounded-xl text-xs font-bold transition text-slate-600 hover:text-slate-900 flex items-center space-x-2';
+      inactiveBtn.className = 'px-4 py-2 rounded-xl text-xs font-bold transition bg-white text-slate-900 shadow-xs flex items-center space-x-2';
+    }
+  }
+
+  // 3. Sub-pestañas de Proveedores (Facturas vs Directorio)
+  function switchSuppliesSubTab(tab) {
+    const invoicesView = document.getElementById('subtab-view-invoices');
+    const directoryView = document.getElementById('subtab-view-directory');
+    const invoicesBtn = document.getElementById('subtab-btn-invoices');
+    const directoryBtn = document.getElementById('subtab-btn-directory');
+
+    if (tab === 'invoices') {
+      invoicesView.classList.remove('hidden');
+      directoryView.classList.add('hidden');
+      invoicesBtn.className = 'px-4 py-2 rounded-xl text-xs font-bold transition bg-white text-slate-900 shadow-xs flex items-center space-x-2';
+      directoryBtn.className = 'px-4 py-2 rounded-xl text-xs font-bold transition text-slate-600 hover:text-slate-900 flex items-center space-x-2';
+    } else {
+      invoicesView.classList.add('hidden');
+      directoryView.classList.remove('hidden');
+      invoicesBtn.className = 'px-4 py-2 rounded-xl text-xs font-bold transition text-slate-600 hover:text-slate-900 flex items-center space-x-2';
+      directoryBtn.className = 'px-4 py-2 rounded-xl text-xs font-bold transition bg-white text-slate-900 shadow-xs flex items-center space-x-2';
+    }
+  }
+
+  // Filtro de directorio de proveedores (Todos, Activos, Inactivos)
+  function filterProvidersDirectory(status) {
+    const cards = document.querySelectorAll('.provider-card');
+    cards.forEach(card => {
+      const isActive = card.getAttribute('data-active') === 'true';
+      if (status === 'all') {
+        card.classList.remove('hidden');
+      } else if (status === 'active') {
+        if (isActive) card.classList.remove('hidden');
+        else card.classList.add('hidden');
+      } else if (status === 'inactive') {
+        if (!isActive) card.classList.remove('hidden');
+        else card.classList.add('hidden');
+      }
+    });
+
+    const btnAll = document.getElementById('filter-prov-all');
+    const btnActive = document.getElementById('filter-prov-active');
+    const btnInactive = document.getElementById('filter-prov-inactive');
+
+    const activeClasses = 'prov-filter-btn px-3 py-1.5 rounded-xl bg-slate-900 text-white transition shadow-2xs';
+    const inactiveClasses = 'prov-filter-btn px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition';
+
+    if (btnAll) btnAll.className = status === 'all' ? activeClasses : inactiveClasses;
+    if (btnActive) btnActive.className = status === 'active' ? activeClasses : inactiveClasses;
+    if (btnInactive) btnInactive.className = status === 'inactive' ? activeClasses : inactiveClasses;
+  }
+
+  // 4. Previsualizador dinámico de precios en COP -> USD y VES
+  function previewCurrency(copVal, targetId) {
+    const el = document.getElementById(targetId);
+    if (!el) return;
+    const cop = parseFloat(copVal) || 0;
+    if (cop <= 0) {
+      el.textContent = '';
+      return;
+    }
+    const usd = ADMIN_RATES.usd_rate > 0 ? (cop / ADMIN_RATES.usd_rate) : 0;
+    const ves = ADMIN_RATES.ves_rate > 0 ? (cop / ADMIN_RATES.ves_rate) : 0;
+
+    const copFmt = new Intl.NumberFormat('es-CO').format(cop) + ' COP';
+    const usdFmt = '$' + usd.toFixed(2) + ' USD';
+    const vesFmt = new Intl.NumberFormat('es-VE', { maximumFractionDigits: 0 }).format(ves) + ' VES';
+
+    el.textContent = `≈ ${copFmt} | ${usdFmt} | ${vesFmt}`;
+  }
+
+  // 5. Simulador interactivo en la sección de Tasas
+  function updateRatesSimulator() {
+    const usdRateInput = document.getElementById('admin-rate-usd');
+    const vesRateInput = document.getElementById('admin-rate-ves');
+    const copAmountInput = document.getElementById('sim-amount-cop');
+
+    const usdRate = parseFloat(usdRateInput?.value) || ADMIN_RATES.usd_rate;
+    const vesRate = parseFloat(vesRateInput?.value) || ADMIN_RATES.ves_rate;
+    const copAmount = parseFloat(copAmountInput?.value) || 0;
+
+    const usdVal = usdRate > 0 ? (copAmount / usdRate) : 0;
+    const vesVal = vesRate > 0 ? (copAmount / vesRate) : 0;
+
+    const copDisplay = document.getElementById('sim-res-cop');
+    const usdDisplay = document.getElementById('sim-res-usd');
+    const vesDisplay = document.getElementById('sim-res-ves');
+
+    if (copDisplay) copDisplay.textContent = new Intl.NumberFormat('es-CO').format(copAmount) + ' COP';
+    if (usdDisplay) usdDisplay.textContent = '$' + usdVal.toFixed(2);
+    if (vesDisplay) vesDisplay.textContent = new Intl.NumberFormat('es-VE', { maximumFractionDigits: 0 }).format(vesVal) + ' VES';
+  }
+
+  // 6. Modales de Creación y Edición de Productos
+  function openCreateProductModal() {
+    document.getElementById('create-product-modal').classList.remove('hidden');
+  }
+
+  function closeCreateProductModal() {
+    document.getElementById('create-product-modal').classList.add('hidden');
+  }
+
+  function openEditProductModal(product) {
+    const modal = document.getElementById('edit-product-modal');
+    const form = document.getElementById('edit-product-form');
+
+    form.action = `/admin/product/edit/${product.id}`;
+
+    document.getElementById('edit-name').value = product.name || '';
+    document.getElementById('edit-category').value = product.category || 'General';
+    document.getElementById('edit-price').value = product.price || 0;
+    document.getElementById('edit-cost-price').value = product.cost_price !== undefined ? product.cost_price : 0;
+    document.getElementById('edit-original-price').value = product.original_price || '';
+    document.getElementById('edit-stock').value = product.stock !== undefined ? product.stock : 0;
+    document.getElementById('edit-badge').value = product.badge || '';
+    document.getElementById('edit-is-active').value = (product.is_active === 0 || product.activo === false) ? '0' : '1';
+    document.getElementById('edit-description').value = product.description || '';
+    document.getElementById('edit-image-url').value = product.image_url || '';
+    document.getElementById('edit-image-preview').src = product.image_url || '/static/icons/icon-192.png';
+
+    previewCurrency(product.price, 'edit-price-preview');
+    modal.classList.remove('hidden');
+  }
+
+  function closeEditProductModal() {
+    document.getElementById('edit-product-modal').classList.add('hidden');
+  }
+
+  // 7. Modales de Proveedores
+  function openCreateProviderModal() {
+    document.getElementById('create-provider-modal').classList.remove('hidden');
+  }
+
+  function closeCreateProviderModal() {
+    document.getElementById('create-provider-modal').classList.add('hidden');
+  }
+
+  // 8. Modales de Ingreso de Mercancía (Supplies)
+  const ACTIVE_PRODUCTS_LIST = {{ active_products|tojson }};
+  let supplyRows = [];
+
+  function openCreateSupplyModal() {
+    document.getElementById('create-supply-modal').classList.remove('hidden');
+    if (supplyRows.length === 0) {
+      addSupplyRow();
+    }
+  }
+
+  function openCreateSupplyWithProvider(providerId) {
+    switchAdminTab('proveedores');
+    switchSuppliesSubTab('invoices');
+    openCreateSupplyModal();
+    const sel = document.getElementById('supply-provider-select');
+    if (sel) sel.value = providerId;
+  }
+
+  function closeCreateSupplyModal() {
+    document.getElementById('create-supply-modal').classList.add('hidden');
+  }
+
+  function previewSupplyImage(input) {
+    if (input.files && input.files[0]) {
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const preview = document.getElementById('supply-img-preview');
+        const icon = document.getElementById('supply-img-icon');
+        preview.src = e.target.result;
+        preview.classList.remove('hidden');
+        if (icon) icon.classList.add('hidden');
+      };
+      reader.readAsDataURL(input.files[0]);
+    }
+  }
+
+  function addSupplyRow(prefillProductId = null) {
+    const id = Date.now() + Math.random().toString(36).substr(2, 5);
+    const row = {
+      rowId: id,
+      productId: prefillProductId || (ACTIVE_PRODUCTS_LIST.length > 0 ? ACTIVE_PRODUCTS_LIST[0].id : ''),
+      productName: '',
+      quantity: 1,
+      unitCost: 0
+    };
+
+    if (row.productId) {
+      const p = ACTIVE_PRODUCTS_LIST.find(x => x.id == row.productId);
+      if (p) {
+        row.productName = p.name;
+        row.unitCost = p.cost_price || 0;
+      }
+    }
+
+    supplyRows.push(row);
+    renderSupplyRows();
+  }
+
+  function removeSupplyRow(rowId) {
+    supplyRows = supplyRows.filter(r => r.rowId !== rowId);
+    renderSupplyRows();
+  }
+
+  function updateSupplyGrandTotal() {
+    let totalCop = 0;
+    for (const r of supplyRows) {
+      const q = parseFloat(r.quantity) || 0;
+      const c = parseFloat(r.unitCost) || 0;
+      totalCop += q * c;
+    }
+    const display = document.getElementById('supply-total-cop-display');
+    if (display) {
+      display.textContent = new Intl.NumberFormat('es-CO').format(totalCop) + ' COP';
+    }
+  }
+
+  function handleSupplyProductChange(rowId, val) {
+    const r = supplyRows.find(x => x.rowId === rowId);
+    if (!r) return;
+    r.productId = val;
+    const p = ACTIVE_PRODUCTS_LIST.find(x => x.id == val);
+    if (p) {
+      r.productName = p.name;
+      r.unitCost = (p.cost_price && p.cost_price > 0) ? p.cost_price : 0;
+      const costInput = document.getElementById(`supply-cost-${rowId}`);
+      if (costInput) costInput.value = r.unitCost;
+    }
+    const qty = parseFloat(r.quantity) || 0;
+    const cost = parseFloat(r.unitCost) || 0;
+    const subtotal = qty * cost;
+    const subtotalEl = document.getElementById(`supply-subtotal-${rowId}`);
+    if (subtotalEl) {
+      subtotalEl.textContent = new Intl.NumberFormat('es-CO').format(subtotal) + ' COP';
+    }
+    updateSupplyGrandTotal();
+  }
+
+  function handleSupplyQtyInput(rowId, val) {
+    const r = supplyRows.find(x => x.rowId === rowId);
+    if (!r) return;
+    r.quantity = val === '' ? '' : (parseInt(val) || 0);
+    const qty = parseInt(val) || 0;
+    const cost = parseFloat(r.unitCost) || 0;
+    const subtotal = qty * cost;
+    const subtotalEl = document.getElementById(`supply-subtotal-${rowId}`);
+    if (subtotalEl) {
+      subtotalEl.textContent = new Intl.NumberFormat('es-CO').format(subtotal) + ' COP';
+    }
+    updateSupplyGrandTotal();
+  }
+
+  function handleSupplyCostInput(rowId, val) {
+    const r = supplyRows.find(x => x.rowId === rowId);
+    if (!r) return;
+    r.unitCost = val === '' ? '' : (parseFloat(val) || 0);
+    const qty = parseInt(r.quantity) || 0;
+    const cost = parseFloat(val) || 0;
+    const subtotal = qty * cost;
+    const subtotalEl = document.getElementById(`supply-subtotal-${rowId}`);
+    if (subtotalEl) {
+      subtotalEl.textContent = new Intl.NumberFormat('es-CO').format(subtotal) + ' COP';
+    }
+    updateSupplyGrandTotal();
+  }
+
+  function renderSupplyRows() {
+    const tbody = document.getElementById('supply-items-tbody');
+    if (!tbody) return;
+
+    if (supplyRows.length === 0) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="5" class="py-6 text-center text-slate-400">
+            No has añadido productos a esta factura. Haz clic en <strong>+ Agregar Producto</strong>.
+          </td>
+        </tr>
+      `;
+      document.getElementById('supply-total-cop-display').textContent = '0 COP';
+      return;
+    }
+
+    let totalCop = 0;
+
+    tbody.innerHTML = supplyRows.map(r => {
+      const qty = parseInt(r.quantity) || 0;
+      const cost = parseFloat(r.unitCost) || 0;
+      const subtotal = qty * cost;
+      totalCop += subtotal;
+
+      const productOptions = ACTIVE_PRODUCTS_LIST.map(p => `
+        <option value="${p.id}" ${p.id == r.productId ? 'selected' : ''}>
+          ${p.name} (Stock act: ${p.stock})
+        </option>
+      `).join('');
+
+      return `
+        <tr class="hover:bg-slate-50 transition" id="supply-row-${r.rowId}">
+          <td class="py-2 px-3">
+            <select 
+              class="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold focus:outline-hidden"
+              onchange="handleSupplyProductChange('${r.rowId}', this.value)"
+            >
+              ${productOptions}
+            </select>
+          </td>
+          <td class="py-2 px-3 text-center">
+            <input 
+              id="supply-qty-${r.rowId}"
+              type="number" 
+              min="1" 
+              step="1" 
+              value="${r.quantity}"
+              class="w-20 p-2 text-center bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+              oninput="handleSupplyQtyInput('${r.rowId}', this.value)"
+            >
+          </td>
+          <td class="py-2 px-3">
+            <input 
+              id="supply-cost-${r.rowId}"
+              type="number" 
+              min="0" 
+              step="any" 
+              value="${r.unitCost}"
+              placeholder="0"
+              class="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+              oninput="handleSupplyCostInput('${r.rowId}', this.value)"
+            >
+          </td>
+          <td id="supply-subtotal-${r.rowId}" class="py-2 px-3 text-right font-black text-slate-900 text-xs">
+            ${new Intl.NumberFormat('es-CO').format(subtotal)} COP
+          </td>
+          <td class="py-2 px-2 text-center">
+            <button 
+              type="button" 
+              onclick="removeSupplyRow('${r.rowId}')" 
+              class="text-slate-400 hover:text-rose-500 p-1 text-xs" 
+              title="Eliminar fila"
+            >
+              <i class="fas fa-trash-alt"></i>
+            </button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    const display = document.getElementById('supply-total-cop-display');
+    if (display) {
+      display.textContent = new Intl.NumberFormat('es-CO').format(totalCop) + ' COP';
+    }
+  }
+
+  function validateAndSubmitSupply(e) {
+    if (supplyRows.length === 0) {
+      alert('Debes agregar al menos un producto a la factura de compra.');
+      e.preventDefault();
+      return false;
+    }
+
+    for (let r of supplyRows) {
+      if (!r.productId) {
+        alert('Por favor selecciona un producto válido en cada fila.');
+        e.preventDefault();
+        return false;
+      }
+      if (!r.quantity || r.quantity <= 0) {
+        alert('La cantidad de cada producto debe ser mayor a 0.');
+        e.preventDefault();
+        return false;
+      }
+      if (r.unitCost < 0) {
+        alert('El costo unitario no puede ser negativo.');
+        e.preventDefault();
+        return false;
+      }
+    }
+
+    const payload = supplyRows.map(r => {
+      const p = ACTIVE_PRODUCTS_LIST.find(x => x.id == r.productId);
+      return {
+        product_id: parseInt(r.productId),
+        product_name: p ? p.name : r.productName,
+        quantity: parseInt(r.quantity),
+        unit_cost: parseFloat(r.unitCost) || 0,
+        subtotal_cost: (parseInt(r.quantity) || 0) * (parseFloat(r.unitCost) || 0)
+      };
+    });
+
+    document.getElementById('supply-items-json').value = JSON.stringify(payload);
+    return true;
+  }
+
+  // 9. Lightbox / Detalle de Compra (Supplies)
+  async function viewSupplyDetail(supplyId) {
+    try {
+      const res = await fetch(`/admin/supply/${supplyId}`);
+      if (!res.ok) {
+        alert('No se pudo cargar el detalle de la factura.');
+        return;
+      }
+      const data = await res.json();
+
+      document.getElementById('view-supply-number').textContent = data.invoice_number || `#${data.id}`;
+      document.getElementById('view-supply-subtitle').textContent = `Factura #${data.invoice_number || data.id} de compra`;
+      document.getElementById('view-supply-provider').textContent = (data.provider_name || 'Sin especificar') + (data.provider_company ? ` (${data.provider_company})` : '');
+      document.getElementById('view-supply-date').textContent = data.created_at || 'Reciente';
+      document.getElementById('view-supply-total').textContent = new Intl.NumberFormat('es-CO').format(data.total_cost || 0) + ' COP';
+
+      // Imagen / Lightbox
+      const imgContainer = document.getElementById('view-supply-photo-container');
+      const imgEl = document.getElementById('view-supply-img');
+      const imgLink = document.getElementById('view-supply-img-link');
+
+      if (data.invoice_image) {
+        imgEl.src = data.invoice_image;
+        imgLink.href = data.invoice_image;
+        imgContainer.classList.remove('hidden');
+      } else {
+        imgContainer.classList.add('hidden');
+      }
+
+      // Tabla de ítems
+      const tbody = document.getElementById('view-supply-items-tbody');
+      if (data.items && data.items.length > 0) {
+        tbody.innerHTML = data.items.map(it => `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="py-2 px-3 font-bold text-slate-800">${it.product_name}</td>
+            <td class="py-2 px-3 text-center font-bold text-slate-700">${it.quantity} unid.</td>
+            <td class="py-2 px-3 text-right font-bold text-slate-600">${new Intl.NumberFormat('es-CO').format(it.unit_cost)} COP</td>
+            <td class="py-2 px-3 text-right font-black text-indigo-700">${new Intl.NumberFormat('es-CO').format(it.subtotal_cost)} COP</td>
+          </tr>
+        `).join('');
+      } else {
+        tbody.innerHTML = `<tr><td colspan="4" class="py-4 text-center text-slate-400">Sin ítems desglosados</td></tr>`;
+      }
+
+      // Notas
+      const notesBox = document.getElementById('view-supply-notes-box');
+      const notesEl = document.getElementById('view-supply-notes');
+      if (data.notes && data.notes.trim() !== '') {
+        notesEl.textContent = data.notes;
+        notesBox.classList.remove('hidden');
+      } else {
+        notesBox.classList.add('hidden');
+      }
+
+      document.getElementById('view-supply-modal').classList.remove('hidden');
+    } catch (e) {
+      alert('Error al obtener la factura: ' + e.message);
+    }
+  }
+
+  function closeViewSupplyModal() {
+    document.getElementById('view-supply-modal').classList.add('hidden');
+  }
+
+  // 9B. Modal para ver detalle completo de factura de venta
+  async function viewSaleDetail(saleId) {
+    try {
+      const res = await fetch(`/admin/sale/${saleId}`);
+      if (!res.ok) {
+        alert('No se pudo cargar el detalle de la factura.');
+        return;
+      }
+      const data = await res.json();
+
+      document.getElementById('view-sale-number').textContent = data.invoice_number || `#${data.id}`;
+      document.getElementById('view-sale-subtitle').textContent = `Factura #${data.invoice_number || data.id} de venta`;
+      document.getElementById('view-sale-customer').textContent = (data.customer_name || 'Cliente Promedio') + (data.customer_id ? ` (Doc: ${data.customer_id})` : '');
+      document.getElementById('view-sale-cashier').textContent = data.cashier_name || 'Cajero';
+      document.getElementById('view-sale-date').textContent = data.created_at || 'Reciente';
+      document.getElementById('view-sale-method').textContent = data.payment_method || 'Efectivo';
+      
+      // Totales
+      document.getElementById('view-sale-total-cop').textContent = new Intl.NumberFormat('es-CO').format(data.total_cop || 0) + ' COP';
+      document.getElementById('view-sale-total-usd').textContent = '$' + (Number(data.total_usd) || 0).toFixed(2) + ' USD';
+      document.getElementById('view-sale-total-ves').textContent = new Intl.NumberFormat('es-VE', {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(data.total_ves || 0) + ' VES';
+
+      // Tasas aplicadas
+      const usdRate = data.tasa_usd || data.usd_rate || 0;
+      const vesRate = data.tasa_ves || data.ves_rate || 0;
+      document.getElementById('view-sale-rates').textContent = `USD: ${new Intl.NumberFormat('es-CO').format(usdRate)} | VES: ${Number(vesRate).toFixed(2)}`;
+
+      // Tabla de ítems
+      const tbody = document.getElementById('view-sale-items-tbody');
+      if (data.items && data.items.length > 0) {
+        tbody.innerHTML = data.items.map(it => `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="py-2.5 px-3 font-bold text-slate-800">${it.product_name || 'Producto'}</td>
+            <td class="py-2.5 px-3 text-center font-bold text-slate-700">${it.quantity} unid.</td>
+            <td class="py-2.5 px-3 text-right font-bold text-slate-600">${new Intl.NumberFormat('es-CO').format(it.price_cop || 0)} COP</td>
+            <td class="py-2.5 px-3 text-right font-black text-indigo-700">${new Intl.NumberFormat('es-CO').format(it.subtotal_cop || 0)} COP</td>
+          </tr>
+        `).join('');
+      } else {
+        tbody.innerHTML = `<tr><td colspan="4" class="py-4 text-center text-slate-400">Sin ítems desglosados en esta venta</td></tr>`;
+      }
+
+      // Notas
+      const notesBox = document.getElementById('view-sale-notes-box');
+      const notesEl = document.getElementById('view-sale-notes');
+      if (notesBox && notesEl) {
+        if (data.notes && data.notes.trim() !== '') {
+          notesEl.textContent = data.notes;
+          notesBox.classList.remove('hidden');
+        } else {
+          notesBox.classList.add('hidden');
+        }
+      }
+
+      document.getElementById('view-sale-modal').classList.remove('hidden');
+    } catch (e) {
+      alert('Error al obtener la factura: ' + e.message);
+    }
+  }
+
+  function closeViewSaleModal() {
+    const modal = document.getElementById('view-sale-modal');
+    if (modal) modal.classList.add('hidden');
+  }
+
+  window.addEventListener('click', function(e) {
+    const modal = document.getElementById('view-sale-modal');
+    if (modal && e.target === modal) {
+      closeViewSaleModal();
+    }
+  });
+
+  window.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+      closeViewSaleModal();
+    }
+  });
+
+  // 10. Búsqueda en vivo dentro de la tabla de inventario
+  const invSearch = document.getElementById('inventory-search-input');
+  if (invSearch) {
+    invSearch.addEventListener('input', (e) => {
+      const q = e.target.value.toLowerCase().trim();
+      const rows = document.querySelectorAll('.product-row');
+      rows.forEach(r => {
+        const name = r.getAttribute('data-name') || '';
+        const cat = r.getAttribute('data-cat') || '';
+        if (name.includes(q) || cat.includes(q)) {
+          r.classList.remove('hidden');
+        } else {
+          r.classList.add('hidden');
+        }
+      });
+    });
+  }
+
+  // 11. Detección del Hash URL inicial al cargar la página
+  window.addEventListener('DOMContentLoaded', () => {
+    const hash = window.location.hash.replace('#', '').toLowerCase();
+    if (['dashboard', 'inventario', 'tasas', 'ventas', 'proveedores', 'mantenimiento'].includes(hash)) {
+      switchAdminTab(hash);
+    } else {
+      switchAdminTab('dashboard');
+    }
+    updateRatesSimulator();
+  });
+</script>
+{% endblock %}

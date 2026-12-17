@@ -1,0 +1,401 @@
+{% extends "base.html" %}
+
+{% block title %}Terminal Punto de Venta (POS) - Mostrador{% endblock %}
+
+{% block content %}
+<div class="h-[calc(100vh-53px)] flex flex-col md:flex-row overflow-hidden bg-slate-950">
+
+  <!-- COLUMNA IZQUIERDA: Catálogo de Productos y Buscador -->
+  <div class="flex-1 flex flex-col border-r border-slate-800/80 p-4 overflow-hidden">
+    
+    <!-- Barra de Búsqueda y Lector de Códigos de Barras -->
+    <div class="mb-3 shrink-0 flex gap-2">
+      <div class="relative flex-1">
+        <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
+          <i class="fa-solid fa-barcode text-lg"></i>
+        </div>
+        <input type="text" id="barcodeInput" autofocus placeholder="Escanear código de barras o escribir nombre del producto... [F4]"
+          class="w-full bg-slate-900 border border-slate-700/80 rounded-xl pl-11 pr-4 py-3 text-sm font-semibold text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 shadow-inner">
+      </div>
+      <button onclick="searchProducts()" class="px-5 py-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-bold transition flex items-center space-x-2">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <span>Buscar</span>
+      </button>
+    </div>
+
+    <!-- Filtro Rápido por Categorías -->
+    <div class="flex items-center space-x-2 overflow-x-auto pb-2 shrink-0 no-scrollbar">
+      <button onclick="filterCategory(null)" class="category-pill active px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-indigo-600 text-white shadow-sm shrink-0">
+        Todos
+      </button>
+      {% for cat in categories %}
+        <button onclick="filterCategory({{ cat.id }})" class="category-pill px-3.5 py-1.5 rounded-lg text-xs font-semibold transition bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 shrink-0">
+          {{ cat.name }}
+        </button>
+      {% endfor %}
+    </div>
+
+    <!-- Grilla de Productos Rápidos -->
+    <div class="flex-1 overflow-y-auto pr-1 mt-2">
+      <div id="productGrid" class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
+        {% for p in popular_products %}
+          <div onclick="addToCart({{ p.id }}, '{{ p.name }}', {{ p.sale_price }}, {{ p.stock }})"
+            class="bg-slate-900 hover:bg-slate-800/90 border border-slate-800 hover:border-indigo-500/60 rounded-xl p-3 cursor-pointer transition select-none flex flex-col justify-between group shadow-sm">
+            <div>
+              <div class="flex items-center justify-between text-[11px] text-slate-500 mb-1">
+                <span class="font-mono">{{ p.barcode or 'S/C' }}</span>
+                <span class="{% if p.stock <= 5 %}text-rose-400 font-bold{% else %}text-slate-400{% endif %}">
+                  {{ p.stock|int }} disp.
+                </span>
+              </div>
+              <h3 class="text-xs font-bold text-slate-200 line-clamp-2 group-hover:text-white transition">{{ p.name }}</h3>
+            </div>
+            <div class="mt-3 flex items-center justify-between">
+              <span class="text-sm font-black text-emerald-400">${{ "%.2f"|format(p.sale_price) }}</span>
+              <span class="w-6 h-6 rounded-md bg-indigo-600/30 text-indigo-400 flex items-center justify-center text-xs group-hover:bg-indigo-600 group-hover:text-white transition">
+                <i class="fa-solid fa-plus"></i>
+              </span>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+
+  </div>
+
+  <!-- COLUMNA DERECHA: Carrito de Compras y Cobro Inmediato -->
+  <div class="w-full md:w-[420px] lg:w-[460px] flex flex-col bg-slate-900 shrink-0 border-l border-slate-800">
+    
+    <!-- Encabezado del Carrito -->
+    <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+      <div class="flex items-center space-x-2">
+        <i class="fa-solid fa-cart-shopping text-indigo-400"></i>
+        <h2 class="text-sm font-bold text-white uppercase tracking-wider">Orden de Venta</h2>
+      </div>
+      <button onclick="clearCart()" class="text-xs text-rose-400 hover:text-rose-300 transition font-semibold">
+        <i class="fa-solid fa-trash-can mr-1"></i> Vaciar
+      </button>
+    </div>
+
+    <!-- Cliente Rápido -->
+    <div class="px-4 py-2 border-b border-slate-800 bg-slate-950/40">
+      <input type="text" id="customerName" value="Consumidor Final" placeholder="Nombre del cliente..."
+        class="w-full bg-transparent text-xs text-slate-300 placeholder-slate-600 focus:outline-none font-medium">
+    </div>
+
+    <!-- Lista de Artículos en Carrito -->
+    <div id="cartItemsList" class="flex-1 overflow-y-auto p-3 space-y-2">
+      <!-- Inserción dinámica por JS -->
+      <div id="emptyCartMessage" class="h-full flex flex-col items-center justify-center text-slate-600 py-16">
+        <i class="fa-solid fa-basket-shopping text-4xl mb-2"></i>
+        <p class="text-xs font-semibold">El carrito se encuentra vacío</p>
+        <p class="text-[11px] text-slate-500">Escanee un producto para comenzar</p>
+      </div>
+    </div>
+
+    <!-- Panel de Cobro y Totales -->
+    <div class="p-4 bg-slate-950 border-t border-slate-800 space-y-3 shrink-0">
+      
+      <!-- Resumen de Totales -->
+      <div class="flex items-baseline justify-between">
+        <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Total a Pagar</span>
+        <span id="cartTotalDisplay" class="text-3xl font-black text-emerald-400">$0.00</span>
+      </div>
+
+      <!-- Selección de Medio de Pago -->
+      <div class="grid grid-cols-3 gap-2">
+        <button type="button" onclick="setPaymentMethod('cash')" id="btnMethodCash"
+          class="payment-method-btn active py-2 rounded-lg text-xs font-bold border transition bg-indigo-600 text-white border-indigo-500">
+          <i class="fa-solid fa-money-bill-1-wave mr-1"></i> Efectivo
+        </button>
+        <button type="button" onclick="setPaymentMethod('card')" id="btnMethodCard"
+          class="payment-method-btn py-2 rounded-lg text-xs font-bold border transition bg-slate-900 text-slate-400 border-slate-800 hover:text-white">
+          <i class="fa-solid fa-credit-card mr-1"></i> Tarjeta
+        </button>
+        <button type="button" onclick="setPaymentMethod('transfer')" id="btnMethodTransfer"
+          class="payment-method-btn py-2 rounded-lg text-xs font-bold border transition bg-slate-900 text-slate-400 border-slate-800 hover:text-white">
+          <i class="fa-solid fa-mobile-screen mr-1"></i> Transf.
+        </button>
+      </div>
+
+      <!-- Importe Recibido y Cambio (Solo efectivo) -->
+      <div id="cashCalculationRow" class="grid grid-cols-2 gap-3 pt-1">
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-400 mb-1">Paga con:</label>
+          <input type="number" id="amountPaidInput" oninput="calculateChange()" step="0.5" placeholder="0.00"
+            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm font-black text-white focus:outline-none focus:border-indigo-500">
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-400 mb-1">Cambio / Vuelto:</label>
+          <div id="changeDisplay" class="w-full bg-slate-900/60 border border-slate-800 rounded-lg px-3 py-2 text-sm font-black text-indigo-400">
+            $0.00
+          </div>
+        </div>
+      </div>
+
+      <!-- Botón de Finalizar Cobro -->
+      <button onclick="processCheckout()" id="checkoutBtn"
+        class="w-full py-3.5 bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-500 hover:to-emerald-600 text-white font-extrabold rounded-xl shadow-lg shadow-emerald-600/30 transition text-sm flex items-center justify-center space-x-2 active:scale-98">
+        <i class="fa-solid fa-check-circle"></i>
+        <span>Completar Venta e Imprimir Ticket</span>
+      </button>
+
+    </div>
+
+  </div>
+
+</div>
+
+<!-- Modal de Venta Completada -->
+<div id="receiptModal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+  <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 max-w-sm w-full text-center shadow-2xl space-y-4">
+    <div class="w-16 h-16 rounded-full bg-emerald-950 border border-emerald-500/50 text-emerald-400 mx-auto flex items-center justify-center text-3xl">
+      <i class="fa-solid fa-check"></i>
+    </div>
+    <h3 class="text-lg font-extrabold text-white">¡Venta Registrada!</h3>
+    <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 text-xs font-mono text-left space-y-1">
+      <div class="flex justify-between"><span class="text-slate-500">Folio:</span><span id="modalFolio" class="text-white font-bold"></span></div>
+      <div class="flex justify-between"><span class="text-slate-500">Total:</span><span id="modalTotal" class="text-emerald-400 font-bold"></span></div>
+      <div class="flex justify-between"><span class="text-slate-500">Cambio:</span><span id="modalChange" class="text-indigo-400 font-bold"></span></div>
+    </div>
+    <button onclick="closeReceiptModal()" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl text-xs transition">
+      Nueva Venta (Enter)
+    </button>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  let cart = [];
+  let paymentMethod = 'cash';
+
+  const barcodeInput = document.getElementById('barcodeInput');
+  const cartItemsList = document.getElementById('cartItemsList');
+  const cartTotalDisplay = document.getElementById('cartTotalDisplay');
+  const emptyCartMessage = document.getElementById('emptyCartMessage');
+  const amountPaidInput = document.getElementById('amountPaidInput');
+  const changeDisplay = document.getElementById('changeDisplay');
+
+  // Lector de código de barras: detectar 'Enter'
+  barcodeInput.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const code = this.value.trim();
+      if (code) {
+        lookupBarcode(code);
+      }
+    }
+  });
+
+  // Atajo F4 para reenfocar scanner
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'F4') {
+      e.preventDefault();
+      barcodeInput.focus();
+      barcodeInput.select();
+    }
+  });
+
+  async function lookupBarcode(code) {
+    try {
+      const res = await fetch(`/api/pos/products/search?q=${encodeURIComponent(code)}`);
+      const products = await res.json();
+      if (products.length > 0) {
+        const prod = products[0];
+        addToCart(prod.id, prod.name, prod.sale_price, prod.stock);
+        barcodeInput.value = '';
+      } else {
+        alert("Producto no encontrado con el código: " + code);
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  async function searchProducts() {
+    const q = barcodeInput.value.trim();
+    if (!q) return;
+    const res = await fetch(`/api/pos/products/search?q=${encodeURIComponent(q)}`);
+    const prods = await res.json();
+    const grid = document.getElementById('productGrid');
+    grid.innerHTML = '';
+    prods.forEach(p => {
+      grid.innerHTML += `
+        <div onclick="addToCart(${p.id}, '${p.name}', ${p.sale_price}, ${p.stock})"
+          class="bg-slate-900 hover:bg-slate-800/90 border border-slate-800 hover:border-indigo-500/60 rounded-xl p-3 cursor-pointer transition select-none flex flex-col justify-between group shadow-sm">
+          <div>
+            <div class="flex items-center justify-between text-[11px] text-slate-500 mb-1">
+              <span class="font-mono">${p.barcode || 'S/C'}</span>
+              <span class="${p.stock <= 5 ? 'text-rose-400 font-bold' : 'text-slate-400'}">${parseInt(p.stock)} disp.</span>
+            </div>
+            <h3 class="text-xs font-bold text-slate-200 line-clamp-2">${p.name}</h3>
+          </div>
+          <div class="mt-3 flex items-center justify-between">
+            <span class="text-sm font-black text-emerald-400">$${p.sale_price.toFixed(2)}</span>
+            <span class="w-6 h-6 rounded-md bg-indigo-600/30 text-indigo-400 flex items-center justify-center text-xs group-hover:bg-indigo-600 group-hover:text-white transition">+</span>
+          </div>
+        </div>
+      `;
+    });
+  }
+
+  function addToCart(id, name, price, stock) {
+    const existing = cart.find(item => item.id === id);
+    if (existing) {
+      if (existing.qty + 1 > stock) {
+        alert("No hay más stock disponible para este artículo.");
+        return;
+      }
+      existing.qty += 1;
+    } else {
+      if (stock < 1) {
+        alert("Producto sin existencias disponibles.");
+        return;
+      }
+      cart.push({ id, name, price, qty: 1, stock });
+    }
+    renderCart();
+  }
+
+  function changeQty(id, delta) {
+    const item = cart.find(i => i.id === id);
+    if (!item) return;
+    item.qty += delta;
+    if (item.qty <= 0) {
+      cart = cart.filter(i => i.id !== id);
+    } else if (item.qty > item.stock) {
+      alert("Límite de existencias alcanzado.");
+      item.qty = item.stock;
+    }
+    renderCart();
+  }
+
+  function removeItem(id) {
+    cart = cart.filter(i => i.id !== id);
+    renderCart();
+  }
+
+  function clearCart() {
+    cart = [];
+    renderCart();
+  }
+
+  function renderCart() {
+    if (cart.length === 0) {
+      emptyCartMessage.classList.remove('hidden');
+      cartItemsList.innerHTML = '';
+      cartItemsList.appendChild(emptyCartMessage);
+      cartTotalDisplay.innerText = '$0.00';
+      calculateChange();
+      return;
+    }
+
+    emptyCartMessage.classList.add('hidden');
+    let total = 0;
+    let html = '';
+
+    cart.forEach(item => {
+      const subtotal = item.price * item.qty;
+      total += subtotal;
+      html += `
+        <div class="p-2.5 bg-slate-950/70 border border-slate-800 rounded-xl flex items-center justify-between text-xs">
+          <div class="flex-1 mr-2">
+            <p class="font-bold text-slate-200 line-clamp-1">${item.name}</p>
+            <p class="text-[11px] text-slate-500 font-mono">$${item.price.toFixed(2)} c/u</p>
+          </div>
+          <div class="flex items-center space-x-2 shrink-0">
+            <button onclick="changeQty(${item.id}, -1)" class="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold flex items-center justify-center">-</button>
+            <span class="font-bold text-white w-5 text-center">${item.qty}</span>
+            <button onclick="changeQty(${item.id}, 1)" class="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold flex items-center justify-center">+</button>
+            <span class="w-16 text-right font-black text-emerald-400">$${subtotal.toFixed(2)}</span>
+            <button onclick="removeItem(${item.id})" class="text-rose-500 hover:text-rose-400 ml-1"><i class="fa-solid fa-xmark"></i></button>
+          </div>
+        </div>
+      `;
+    });
+
+    cartItemsList.innerHTML = html;
+    cartTotalDisplay.innerText = `$${total.toFixed(2)}`;
+    calculateChange();
+  }
+
+  function setPaymentMethod(method) {
+    paymentMethod = method;
+    document.querySelectorAll('.payment-method-btn').forEach(b => {
+      b.classList.remove('active', 'bg-indigo-600', 'text-white', 'border-indigo-500');
+      b.classList.add('bg-slate-900', 'text-slate-400', 'border-slate-800');
+    });
+
+    const activeBtn = method === 'cash' ? document.getElementById('btnMethodCash') :
+                      method === 'card' ? document.getElementById('btnMethodCard') :
+                      document.getElementById('btnMethodTransfer');
+    activeBtn.classList.add('active', 'bg-indigo-600', 'text-white', 'border-indigo-500');
+    activeBtn.classList.remove('bg-slate-900', 'text-slate-400', 'border-slate-800');
+
+    const cashRow = document.getElementById('cashCalculationRow');
+    if (method === 'cash') {
+      cashRow.classList.remove('hidden');
+    } else {
+      cashRow.classList.add('hidden');
+    }
+  }
+
+  function calculateChange() {
+    const total = cart.reduce((acc, i) => acc + (i.price * i.qty), 0);
+    const paid = parseFloat(amountPaidInput.value) || 0;
+    const change = Math.max(0, paid - total);
+    changeDisplay.innerText = `$${change.toFixed(2)}`;
+  }
+
+  async function processCheckout() {
+    if (cart.length === 0) {
+      alert("No hay productos en el carrito.");
+      return;
+    }
+
+    const total = cart.reduce((acc, i) => acc + (i.price * i.qty), 0);
+    const paid = paymentMethod === 'cash' ? (parseFloat(amountPaidInput.value) || total) : total;
+
+    if (paymentMethod === 'cash' && paid < total) {
+      alert(`El monto ingresado ($${paid.toFixed(2)}) es menor al total a cobrar ($${total.toFixed(2)}).`);
+      return;
+    }
+
+    const payload = {
+      items: cart,
+      payment_method: paymentMethod,
+      amount_paid: paid,
+      customer_name: document.getElementById('customerName').value || "Consumidor Final"
+    };
+
+    try {
+      const res = await fetch("/api/pos/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+
+      if (data.success) {
+        document.getElementById('modalFolio').innerText = data.folio;
+        document.getElementById('modalTotal').innerText = `$${data.total.toFixed(2)}`;
+        document.getElementById('modalChange').innerText = `$${data.change.toFixed(2)}`;
+        document.getElementById('receiptModal').classList.remove('hidden');
+        cart = [];
+        renderCart();
+        amountPaidInput.value = '';
+      } else {
+        alert("Error: " + data.message);
+      }
+    } catch (err) {
+      alert("Error al procesar cobro: " + err);
+    }
+  }
+
+  function closeReceiptModal() {
+    document.getElementById('receiptModal').classList.add('hidden');
+    barcodeInput.focus();
+  }
+</script>
+{% endblock %}

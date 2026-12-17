@@ -1,0 +1,527 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="admin-layout-container w-full bg-slate-100 flex flex-col md:flex-row overflow-hidden" style="display: flex; height: 100%; overflow: hidden;">
+
+  <!-- 1. SIDEBAR IZQUIERDO -->
+  {% include 'sidebar.html' %}
+
+  <!-- 2. CONTENIDO PRINCIPAL DE CONFIGURACIÓN -->
+  <main class="admin-content-area flex-1 p-4 sm:p-6 lg:p-8 min-w-0 space-y-6" style="flex-grow: 1; overflow-y: auto; padding-bottom: 2.5rem; height: 100%;">
+
+    <!-- Mensajes de feedback del sistema -->
+    {% if message %}
+    <div class="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl text-xs sm:text-sm flex items-center space-x-3 shadow-xs animate-fade-in">
+      <i class="fas fa-check-circle text-emerald-600 text-base shrink-0"></i>
+      <span class="font-medium">{{ message }}</span>
+    </div>
+    {% endif %}
+
+    {% if error %}
+    <div class="p-4 bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl text-xs sm:text-sm flex items-center space-x-3 shadow-xs animate-fade-in">
+      <i class="fas fa-triangle-exclamation text-rose-600 text-base shrink-0"></i>
+      <span class="font-medium">{{ error }}</span>
+    </div>
+    {% endif %}
+
+    <!-- Encabezado del Módulo de Configuración -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
+      <div>
+        <div class="flex items-center space-x-2">
+          <div class="w-8 h-8 rounded-xl bg-indigo-600 flex items-center justify-center text-white text-xs shadow-sm">
+            <i class="fas fa-gear"></i>
+          </div>
+          <h1 class="text-2xl font-black text-slate-900">Configuración & Mantenimiento</h1>
+        </div>
+        <p class="text-xs text-slate-500 mt-1">Identidad visual del comercio, datos generales y herramientas de infraestructura.</p>
+      </div>
+
+      <!-- Accesos Rápidos Header -->
+      <div class="flex items-center space-x-2 shrink-0">
+        <a href="/tasas" class="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-2xs" title="Configurar Tasas del Día">
+          <i class="fas fa-coins text-amber-600"></i>
+          <span>Tasas de Cambio</span>
+        </a>
+        <a href="/caja" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-sm">
+          <i class="fas fa-cash-register"></i>
+          <span>Caja (POS)</span>
+        </a>
+      </div>
+    </div>
+
+    <!-- Pestañas de Navegación Rápida entre Secciones -->
+    <div class="flex flex-wrap items-center gap-2 p-1.5 bg-slate-200/70 rounded-2xl w-fit">
+      <button 
+        type="button" 
+        onclick="switchSettingsTab('negocio')" 
+        id="btn-tab-negocio" 
+        class="tab-btn px-4 py-2 rounded-xl text-xs font-extrabold transition bg-white text-indigo-700 shadow-xs flex items-center space-x-2"
+      >
+        <i class="fas fa-store"></i>
+        <span>A) Datos del Negocio</span>
+      </button>
+
+      <button 
+        type="button" 
+        onclick="switchSettingsTab('identidad')" 
+        id="btn-tab-identidad" 
+        class="tab-btn px-4 py-2 rounded-xl text-xs font-bold transition text-slate-600 hover:text-slate-900 hover:bg-white/50 flex items-center space-x-2"
+      >
+        <i class="fas fa-palette text-purple-600"></i>
+        <span>B) Identidad Visual (Logo & Favicon)</span>
+      </button>
+
+      <button 
+        type="button" 
+        onclick="switchSettingsTab('mantenimiento')" 
+        id="btn-tab-mantenimiento" 
+        class="tab-btn px-4 py-2 rounded-xl text-xs font-bold transition text-slate-600 hover:text-slate-900 hover:bg-white/50 flex items-center space-x-2"
+      >
+        <i class="fas fa-database text-amber-600"></i>
+        <span>C) Mantenimiento BD</span>
+      </button>
+
+      <button 
+        type="button" 
+        onclick="switchSettingsTab('todas')" 
+        id="btn-tab-todas" 
+        class="tab-btn px-3 py-2 rounded-xl text-xs font-bold transition text-slate-500 hover:text-slate-800 hover:bg-white/50"
+        title="Mostrar todas las tarjetas en una sola vista"
+      >
+        <span>Ver Todo</span>
+      </button>
+    </div>
+
+    <!-- ============================================================== -->
+    <!-- CARD A: CONFIGURACIÓN GENERAL DEL NEGOCIO                      -->
+    <!-- ============================================================== -->
+    <section id="card-negocio" class="settings-card bg-white rounded-3xl border border-slate-200 p-6 sm:p-7 shadow-xs space-y-5">
+      <div class="flex items-center space-x-3 border-b border-slate-100 pb-4">
+        <div class="w-10 h-10 rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center text-lg">
+          <i class="fas fa-sliders"></i>
+        </div>
+        <div>
+          <h2 class="text-base font-extrabold text-slate-900">A) Configuración del Negocio</h2>
+          <p class="text-xs text-slate-500">Información pública visible en el catálogo de clientes, WhatsApp y facturas.</p>
+        </div>
+      </div>
+
+      <form action="/admin/settings" method="POST" class="space-y-4">
+        <input type="hidden" name="action" value="save_settings">
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Nombre Comercial de la Tienda *</label>
+            <input 
+              type="text" 
+              name="store_name" 
+              value="{{ settings.store_name }}" 
+              required 
+              placeholder="Ej: NovaStore Catálogo & POS" 
+              class="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:bg-white focus:outline-hidden font-bold text-slate-800 transition"
+            >
+            <p class="text-[10px] text-slate-400 mt-1">Aparece en la barra superior, encabezado de pedidos y recibos.</p>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Eslogan o Subtítulo</label>
+            <input 
+              type="text" 
+              name="store_slogan" 
+              value="{{ settings.store_slogan }}" 
+              placeholder="Ej: Catálogo digital y Punto de Venta multimoneda" 
+              class="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:bg-white focus:outline-hidden text-slate-700 transition"
+            >
+            <p class="text-[10px] text-slate-400 mt-1">Breve descripción que acompaña al nombre de la tienda.</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">WhatsApp para Pedidos (con código de país) *</label>
+            <div class="relative">
+              <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-emerald-600 font-bold text-xs"><i class="fab fa-whatsapp text-sm"></i></span>
+              <input 
+                type="text" 
+                name="whatsapp_number" 
+                value="{{ settings.whatsapp_number }}" 
+                placeholder="Ej: 573001234567 o 584121234567" 
+                required 
+                class="w-full pl-9 pr-3 py-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:bg-white focus:outline-hidden font-bold text-slate-800 transition"
+              >
+            </div>
+            <p class="text-[10px] text-slate-400 mt-1">Número al que se enviará automáticamente el mensaje de compra del carrito.</p>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Dirección Física o Zona de Cobertura</label>
+            <input 
+              type="text" 
+              name="store_address" 
+              value="{{ settings.store_address }}" 
+              placeholder="Ej: Av. Principal #10-20 - Envíos a todo el país" 
+              class="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:bg-white focus:outline-hidden text-slate-700 transition"
+            >
+            <p class="text-[10px] text-slate-400 mt-1">Información de ubicación visible en el pie de página del catálogo.</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Símbolo de Moneda Base</label>
+            <input 
+              type="text" 
+              name="currency_symbol" 
+              value="{{ settings.currency_symbol or '$ COP' }}" 
+              placeholder="Ej: $ COP" 
+              class="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:bg-white focus:outline-hidden font-semibold text-slate-700 transition"
+            >
+          </div>
+        </div>
+
+        <div class="pt-3 border-t border-slate-100 flex justify-end">
+          <button 
+            type="submit" 
+            class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold rounded-xl text-xs shadow-md shadow-indigo-200 transition flex items-center space-x-2 cursor-pointer"
+          >
+            <i class="fas fa-floppy-disk"></i>
+            <span>Guardar Configuración del Negocio</span>
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ============================================================== -->
+    <!-- CARD B: IDENTIDAD VISUAL (LOGO Y FAVICON BASE64)               -->
+    <!-- ============================================================== -->
+    <section id="card-identidad" class="settings-card bg-white rounded-3xl border border-slate-200 p-6 sm:p-7 shadow-xs space-y-6">
+      <div class="flex items-center space-x-3 border-b border-slate-100 pb-4">
+        <div class="w-10 h-10 rounded-2xl bg-purple-50 border border-purple-100 text-purple-600 flex items-center justify-center text-lg">
+          <i class="fas fa-palette"></i>
+        </div>
+        <div>
+          <h2 class="text-base font-extrabold text-slate-900">B) Identidad Visual (Logo & Favicon)</h2>
+          <p class="text-xs text-slate-500">Carga el logo y favicon de tu comercio. Se procesan con Pillow y se almacenan en Base64 para total compatibilidad Serverless en Vercel.</p>
+        </div>
+      </div>
+
+      <!-- Formulario de Subida de Imágenes -->
+      <form action="/admin/settings" method="POST" enctype="multipart/form-data" class="space-y-6">
+        <input type="hidden" name="action" value="save_identity">
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+
+          <!-- 1. LOGO PRINCIPAL -->
+          <div class="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-900 flex items-center space-x-1.5">
+                <i class="fas fa-image text-indigo-600"></i>
+                <span>Logo de la Tienda (Máx. 300px ancho)</span>
+              </span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-100">
+                PNG / WEBP / JPG
+              </span>
+            </div>
+
+            <!-- Previsualización del Logo -->
+            <div class="flex flex-col items-center justify-center p-4 bg-white rounded-2xl border border-slate-200 min-h-[140px] text-center">
+              <img 
+                id="preview-logo-img" 
+                src="{{ (settings and settings.logo_base64) or '' }}" 
+                alt="Vista previa Logo" 
+                class="max-h-24 max-w-[260px] object-contain {% if not (settings and settings.logo_base64) %}hidden{% endif %}"
+              >
+              <div id="preview-logo-placeholder" class="text-center {% if (settings and settings.logo_base64) %}hidden{% endif %}">
+                <div class="w-14 h-14 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-400 mx-auto mb-2 text-xl">
+                  <i class="fas fa-store"></i>
+                </div>
+                <p class="text-xs font-bold text-slate-600">Sin logo personalizado</p>
+                <p class="text-[10px] text-slate-400">Se muestra el ícono predeterminado</p>
+              </div>
+            </div>
+
+            <!-- Input File para Logo -->
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1.5">Seleccionar nuevo Logo:</label>
+              <input 
+                type="file" 
+                name="logo" 
+                id="input-logo-file" 
+                accept="image/*"
+                class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer border border-slate-200 rounded-xl bg-white p-1"
+                onchange="handleImagePreview(this, 'preview-logo-img', 'preview-logo-placeholder')"
+              >
+              <p class="text-[10px] text-slate-400 mt-1.5">Pillow redimensionará automáticamente el ancho a máx. 300px manteniendo la proporción.</p>
+            </div>
+          </div>
+
+          <!-- 2. FAVICON DE LA PESTAÑA -->
+          <div class="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-900 flex items-center space-x-1.5">
+                <i class="fas fa-globe text-purple-600"></i>
+                <span>Favicon del Navegador (32x32 px)</span>
+              </span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-100">
+                Icono de pestaña
+              </span>
+            </div>
+
+            <!-- Previsualización del Favicon -->
+            <div class="flex flex-col items-center justify-center p-4 bg-white rounded-2xl border border-slate-200 min-h-[140px] text-center">
+              <div class="p-3 bg-slate-100 rounded-2xl border border-slate-200 inline-block">
+                <img 
+                  id="preview-favicon-img" 
+                  src="{{ (settings and settings.favicon_base64) or '' }}" 
+                  alt="Vista previa Favicon" 
+                  class="w-10 h-10 object-contain rounded-md {% if not (settings and settings.favicon_base64) %}hidden{% endif %}"
+                >
+                <div id="preview-favicon-placeholder" class="w-10 h-10 flex items-center justify-center text-slate-400 text-lg {% if (settings and settings.favicon_base64) %}hidden{% endif %}">
+                  <i class="fas fa-tag"></i>
+                </div>
+              </div>
+              <p class="text-[11px] font-bold text-slate-700 mt-2">Pestaña del Navegador</p>
+              <p class="text-[10px] text-slate-400">Simulación a escala 32x32 px</p>
+            </div>
+
+            <!-- Input File para Favicon -->
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1.5">Seleccionar nuevo Favicon:</label>
+              <input 
+                type="file" 
+                name="favicon" 
+                id="input-favicon-file" 
+                accept="image/*"
+                class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-purple-50 file:text-purple-700 hover:file:bg-purple-100 cursor-pointer border border-slate-200 rounded-xl bg-white p-1"
+                onchange="handleImagePreview(this, 'preview-favicon-img', 'preview-favicon-placeholder')"
+              >
+              <p class="text-[10px] text-slate-400 mt-1.5">Pillow estandarizará automáticamente la imagen al formato cuadrado 32x32 px.</p>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Botones de Acción -->
+        <div class="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div class="flex items-center space-x-2 text-xs text-slate-500">
+            <i class="fas fa-circle-info text-indigo-500"></i>
+            <span>Las imágenes se guardan como cadenas Base64 en la base de datos sin tocar el disco de solo lectura.</span>
+          </div>
+
+          <button 
+            type="submit" 
+            class="px-6 py-2.5 bg-purple-600 hover:bg-purple-700 text-white font-extrabold rounded-xl text-xs shadow-md shadow-purple-200 transition flex items-center space-x-2 cursor-pointer w-full sm:w-auto justify-center"
+          >
+            <i class="fas fa-cloud-arrow-up"></i>
+            <span>Guardar Identidad Visual</span>
+          </button>
+        </div>
+      </form>
+
+      <!-- Botones de Borrado de Logo / Favicon si están activos -->
+      {% if (settings and settings.logo_base64) or (settings and settings.favicon_base64) %}
+      <div class="mt-4 pt-4 border-t border-slate-100 flex flex-wrap items-center gap-3">
+        <span class="text-xs text-slate-500 font-bold">Restablecer íconos por defecto:</span>
+        {% if settings and settings.logo_base64 %}
+        <form action="/admin/settings" method="POST" class="inline" onsubmit="return confirm('¿Confirmas eliminar el logo personalizado y volver al ícono predeterminado?');">
+          <input type="hidden" name="action" value="delete_logo">
+          <button type="submit" class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer">
+            <i class="fas fa-trash-can text-xs"></i>
+            <span>Eliminar Logo</span>
+          </button>
+        </form>
+        {% endif %}
+
+        {% if settings and settings.favicon_base64 %}
+        <form action="/admin/settings" method="POST" class="inline" onsubmit="return confirm('¿Confirmas eliminar el favicon personalizado y volver al predeterminado?');">
+          <input type="hidden" name="action" value="delete_favicon">
+          <button type="submit" class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer">
+            <i class="fas fa-trash-can text-xs"></i>
+            <span>Eliminar Favicon</span>
+          </button>
+        </form>
+        {% endif %}
+      </div>
+      {% endif %}
+
+    </section>
+
+    <!-- ============================================================== -->
+    <!-- CARD C: MANTENIMIENTO Y BASE DE DATOS                          -->
+    <!-- ============================================================== -->
+    <section id="card-mantenimiento" class="settings-card bg-white rounded-3xl border border-slate-200 p-6 sm:p-7 shadow-xs space-y-6">
+      <div class="flex items-center space-x-3 border-b border-slate-100 pb-4">
+        <div class="w-10 h-10 rounded-2xl bg-amber-50 border border-amber-100 text-amber-600 flex items-center justify-center text-lg">
+          <i class="fas fa-screwdriver-wrench"></i>
+        </div>
+        <div>
+          <h2 class="text-base font-extrabold text-slate-900">C) Mantenimiento & Base de Datos</h2>
+          <p class="text-xs text-slate-500">Herramientas de sincronización estructural, diagnóstico de tablas y reinicio controlado del sistema.</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+
+        <!-- 1. Sincronizar Base de Datos -->
+        <div class="bg-slate-50 rounded-2xl border border-slate-200 p-5 flex flex-col justify-between space-y-4">
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-700 flex items-center justify-center text-lg">
+                <i class="fas fa-database"></i>
+              </div>
+              <span class="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                <i class="fas fa-shield-check mr-1"></i> Modo Seguro
+              </span>
+            </div>
+
+            <div>
+              <h3 class="font-extrabold text-slate-900 text-sm">Sincronizar Base de Datos</h3>
+              <p class="text-xs text-slate-600 mt-1 leading-relaxed">
+                Ejecuta el script de migración DDL (`init_db()`) para verificar y crear tablas (`providers`, `supplies`, `sales`) o columnas faltantes (`activo`, `stock`, `cost_price`) en PostgreSQL o SQLite.
+              </p>
+            </div>
+
+            <ul class="text-[11px] text-slate-600 space-y-1 bg-white p-3 rounded-xl border border-slate-200/80">
+              <li class="flex items-center space-x-1.5"><i class="fas fa-check text-emerald-500 text-xs"></i> <span><strong>No borra registros:</strong> Conserva productos y ventas.</span></li>
+              <li class="flex items-center space-x-1.5"><i class="fas fa-check text-emerald-500 text-xs"></i> <span><strong>Repara esquemas:</strong> Corrige diferencias en producción.</span></li>
+            </ul>
+          </div>
+
+          <div class="pt-2">
+            <a 
+              href="/admin/force-migration" 
+              class="w-full flex items-center justify-center space-x-2 py-2.5 px-4 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black rounded-xl text-xs transition shadow-xs"
+            >
+              <i class="fas fa-rotate"></i>
+              <span>Sincronizar Base de Datos Ahora</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- 2. Formatear Sistema (Peligro) -->
+        <div class="bg-rose-50/50 rounded-2xl border border-rose-200 p-5 flex flex-col justify-between space-y-4 relative overflow-hidden">
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="w-10 h-10 rounded-xl bg-rose-500/10 text-rose-700 flex items-center justify-center text-lg">
+                <i class="fas fa-triangle-exclamation"></i>
+              </div>
+              <span class="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">
+                <i class="fas fa-fire mr-1"></i> Peligro
+              </span>
+            </div>
+
+            <div>
+              <h3 class="font-extrabold text-rose-950 text-sm">Formatear Sistema (Reset Total)</h3>
+              <p class="text-xs text-rose-900/80 mt-1 leading-relaxed">
+                Elimina permanentemente todo el historial de ventas, facturas, compras, stock de inventario y proveedores para reiniciar el ciclo en cero.
+              </p>
+            </div>
+
+            <ul class="text-[11px] text-rose-900/90 space-y-1 bg-white/80 p-3 rounded-xl border border-rose-200">
+              <li class="flex items-center space-x-1.5"><i class="fas fa-circle-exclamation text-rose-600 text-xs"></i> <span><strong>Borra:</strong> ventas, compras, productos y proveedores.</span></li>
+              <li class="flex items-center space-x-1.5"><i class="fas fa-shield-halved text-emerald-600 text-xs"></i> <span><strong>Conserva:</strong> Los usuarios y contraseñas de acceso.</span></li>
+            </ul>
+          </div>
+
+          <div class="pt-2">
+            <form 
+              method="POST" 
+              action="/admin/reset-database" 
+              onsubmit="return confirm('¿Estás TOTALMENTE SEGURO de formatear el sistema?\n\nEsta acción borrará todas las ventas, productos y compras de forma definitiva.\n\nLos usuarios de acceso no se borrarán.\n\n¿Deseas continuar?');"
+            >
+              <button 
+                type="submit" 
+                class="w-full flex items-center justify-center space-x-2 py-2.5 px-4 bg-rose-600 hover:bg-rose-700 text-white font-black rounded-xl text-xs transition shadow-xs cursor-pointer"
+              >
+                <i class="fas fa-trash-can"></i>
+                <span>Formatear Sistema (Reset)</span>
+              </button>
+            </form>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<script>
+  // 1. Selector de Pestañas
+  function switchSettingsTab(tabName) {
+    const tabs = ['negocio', 'identidad', 'mantenimiento'];
+    const cards = {
+      negocio: document.getElementById('card-negocio'),
+      identidad: document.getElementById('card-identidad'),
+      mantenimiento: document.getElementById('card-mantenimiento')
+    };
+    const buttons = {
+      negocio: document.getElementById('btn-tab-negocio'),
+      identidad: document.getElementById('btn-tab-identidad'),
+      mantenimiento: document.getElementById('btn-tab-mantenimiento'),
+      todas: document.getElementById('btn-tab-todas')
+    };
+
+    // Quitar estilos activos de todos los botones
+    Object.values(buttons).forEach(btn => {
+      if (btn) {
+        btn.className = "tab-btn px-4 py-2 rounded-xl text-xs font-bold transition text-slate-600 hover:text-slate-900 hover:bg-white/50 flex items-center space-x-2";
+      }
+    });
+
+    if (tabName === 'todas') {
+      Object.values(cards).forEach(c => c && c.classList.remove('hidden'));
+      if (buttons.todas) {
+        buttons.todas.className = "tab-btn px-4 py-2 rounded-xl text-xs font-extrabold transition bg-white text-indigo-700 shadow-xs flex items-center space-x-2";
+      }
+      history.replaceState(null, null, '#todas');
+      return;
+    }
+
+    // Ocultar todas las tarjetas y mostrar la seleccionada
+    tabs.forEach(t => {
+      if (cards[t]) {
+        if (t === tabName) {
+          cards[t].classList.remove('hidden');
+        } else {
+          cards[t].classList.add('hidden');
+        }
+      }
+    });
+
+    // Activar botón seleccionado
+    if (buttons[tabName]) {
+      buttons[tabName].className = "tab-btn px-4 py-2 rounded-xl text-xs font-extrabold transition bg-white text-indigo-700 shadow-xs flex items-center space-x-2";
+    }
+
+    history.replaceState(null, null, `#${tabName}`);
+  }
+
+  // 2. Previsualización Reactiva de Imágenes (FileReader)
+  function handleImagePreview(input, imgId, placeholderId) {
+    if (input.files && input.files[0]) {
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = document.getElementById(imgId);
+        const placeholder = document.getElementById(placeholderId);
+        if (img) {
+          img.src = e.target.result;
+          img.classList.remove('hidden');
+        }
+        if (placeholder) {
+          placeholder.classList.add('hidden');
+        }
+      };
+      reader.readAsDataURL(input.files[0]);
+    }
+  }
+
+  // 3. Activar pestaña según hash inicial en la URL
+  window.addEventListener('DOMContentLoaded', () => {
+    const hash = window.location.hash.replace('#', '').toLowerCase();
+    if (['negocio', 'identidad', 'mantenimiento', 'todas'].includes(hash)) {
+      switchSettingsTab(hash);
+    }
+  });
+</script>
+{% endblock %}

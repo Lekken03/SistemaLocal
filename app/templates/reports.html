@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reportes Contables y Auditoría - {{ settings.store_name }}</title>
+  <!-- Iconos -->
+  {% if (settings and settings.favicon_base64) or (config and config.favicon_base64) %}
+  <link rel="icon" type="image/png" sizes="32x32" href="{{ (settings and settings.favicon_base64) or config.favicon_base64 }}">
+  <link rel="apple-touch-icon" href="{{ (settings and settings.favicon_base64) or config.favicon_base64 }}">
+  {% else %}
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/icons/favicon.png">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+  {% endif %}
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+  
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+    .font-mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    @media print {
+      .no-print {
+        display: none !important;
+      }
+      body {
+        background-color: #ffffff !important;
+        color: #0f172a !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        font-size: 11px !important;
+      }
+      .print-container {
+        max-width: 100% !important;
+        width: 100% !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        box-shadow: none !important;
+        border: none !important;
+      }
+      .print-table {
+        width: 100% !important;
+        border-collapse: collapse !important;
+      }
+      .print-table th, .print-table td {
+        border: 1px solid #cbd5e1 !important;
+        padding: 4px 6px !important;
+      }
+      .print-table thead {
+        display: table-header-group !important;
+        background-color: #f1f5f9 !important;
+      }
+      .print-card {
+        border: 1px solid #94a3b8 !important;
+        box-shadow: none !important;
+        background-color: #f8fafc !important;
+        break-inside: avoid !important;
+      }
+      tr {
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+      }
+      .page-break {
+        page-break-before: always;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen">
+
+  <!-- ========================================== -->
+  <!-- BARRA DE ACCIONES SUPERIOR (NO-PRINT)      -->
+  <!-- ========================================== -->
+  <header class="no-print bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30 shadow-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      
+      <div class="flex items-center space-x-3">
+        <a href="/admin" class="p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-xl text-xs font-bold transition flex items-center space-x-1.5" title="Regresar al Panel">
+          <i class="fas fa-arrow-left"></i>
+          <span>Volver al Panel</span>
+        </a>
+        <div class="h-4 w-px bg-slate-700 hidden sm:block"></div>
+        <div>
+          <h1 class="text-sm sm:text-base font-extrabold flex items-center space-x-2">
+            <i class="fas fa-file-invoice-dollar text-indigo-400"></i>
+            <span>Módulo de Reportes & Exportación PDF</span>
+          </h1>
+          <p class="text-[11px] text-slate-400">Historial contable general (operaciones activas y archivadas)</p>
+        </div>
+      </div>
+
+      <div class="flex items-center space-x-2">
+        <button 
+          onclick="window.print()" 
+          class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-xs rounded-xl shadow-lg shadow-indigo-600/30 transition flex items-center space-x-2"
+        >
+          <i class="fas fa-print"></i>
+          <span>Exportar a PDF / Imprimir</span>
+        </button>
+
+        <form method="POST" action="/admin/close-month" onsubmit="return confirm('¿Confirmas el Cierre Contable del Mes en curso?\n\nEsta acción archivará las ventas y compras registradas hasta hoy para iniciar un nuevo periodo contable en cero.\n\nTodos los registros se conservarán intactos en la sección de Reportes e Histórico.\n\n¿Deseas continuar?');" class="inline">
+          <button type="submit" class="px-3.5 py-2 bg-purple-600/20 hover:bg-purple-600/30 text-purple-300 border border-purple-500/30 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer" title="Archivar ciclo contable en curso e iniciar un nuevo periodo">
+            <i class="fas fa-box-archive text-purple-400"></i>
+            <span>Cerrar Mes Contable</span>
+          </button>
+        </form>
+      </div>
+
+    </div>
+  </header>
+
+  {% if message %}
+  <div class="no-print max-w-7xl mx-auto px-4 sm:px-6 pt-4 -mb-2">
+    <div class="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl text-xs sm:text-sm flex items-center space-x-3 shadow-xs">
+      <i class="fas fa-check-circle text-emerald-600 text-base shrink-0"></i>
+      <span class="font-medium">{{ message }}</span>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- ========================================== -->
+  <!-- FILTRO DE FECHAS Y PERÍODOS (NO-PRINT)    -->
+  <!-- ========================================== -->
+  <div class="no-print max-w-7xl mx-auto px-4 sm:px-6 pt-6">
+    <div class="bg-white p-5 rounded-3xl border border-slate-200 shadow-xs mb-6">
+      <form method="GET" action="/admin/reports" class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 flex-1">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">
+              <i class="fas fa-calendar-day text-indigo-500 mr-1"></i> Fecha Inicio
+            </label>
+            <input 
+              type="date" 
+              name="start_date" 
+              value="{{ start_date }}" 
+              class="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+            >
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">
+              <i class="fas fa-calendar-check text-indigo-500 mr-1"></i> Fecha Fin
+            </label>
+            <input 
+              type="date" 
+              name="end_date" 
+              value="{{ end_date }}" 
+              class="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-hidden"
+            >
+          </div>
+        </div>
+
+        <div class="flex items-center space-x-2 shrink-0">
+          <button 
+            type="submit" 
+            class="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl transition shadow-xs flex items-center space-x-2"
+          >
+            <i class="fas fa-filter"></i>
+            <span>Filtrar Período</span>
+          </button>
+
+          <a 
+            href="/admin/reports?all=true" 
+            class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition"
+            title="Ver todo el historial sin filtro de fechas"
+          >
+            Ver Todo el Histórico
+          </a>
+        </div>
+
+      </form>
+
+      <!-- Accesos Rápidos de Rango -->
+      <div class="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2 text-xs text-slate-500 font-semibold">
+        <span>Atajos de rango:</span>
+        <button type="button" onclick="setPresetRange('today')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium">Hoy</button>
+        <button type="button" onclick="setPresetRange('this_month')" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold">Mes en Curso</button>
+        <button type="button" onclick="setPresetRange('last_month')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium">Mes Anterior</button>
+        <button type="button" onclick="setPresetRange('this_year')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium">Año en Curso</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- DOCUMENTO PRINCIPAL / VISTA IMPRIMIBLE     -->
+  <!-- ========================================== -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 pb-12 print-container">
+    <div class="bg-white rounded-3xl sm:border sm:border-slate-200 p-6 sm:p-10 shadow-xs space-y-8">
+
+      <!-- 1. Encabezado Oficial del Reporte -->
+      <div class="border-b-2 border-slate-900 pb-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div>
+          <div class="flex items-center space-x-2.5 mb-1">
+            <span class="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center font-black text-sm">
+              <i class="fas fa-building-columns"></i>
+            </span>
+            <h2 class="text-2xl font-black text-slate-900 uppercase tracking-tight">{{ settings.store_name }}</h2>
+          </div>
+          {% if settings.store_slogan %}
+          <p class="text-xs text-slate-500 font-medium italic">{{ settings.store_slogan }}</p>
+          {% endif %}
+          <div class="mt-2 text-xs text-slate-600 space-y-0.5">
+            {% if settings.store_address %}
+            <div><i class="fas fa-location-dot w-4 text-slate-400"></i> {{ settings.store_address }}</div>
+            {% endif %}
+            {% if settings.whatsapp_number %}
+            <div><i class="fab fa-whatsapp w-4 text-emerald-600"></i> Contacto: {{ settings.whatsapp_number }}</div>
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="sm:text-right bg-slate-50 p-4 rounded-2xl border border-slate-200 text-xs text-slate-600 print-card">
+          <div class="text-[10px] font-black uppercase tracking-wider text-indigo-600">Informe Contable Oficial</div>
+          <div class="text-base font-black text-slate-900 mt-0.5">Auditoría de Ventas y Compras</div>
+          <div class="mt-2 font-semibold">
+            <span class="text-slate-400">Rango:</span> 
+            <strong class="text-slate-900">
+              {% if start_date or end_date %}
+                {{ start_date or 'Inicio' }} al {{ end_date or 'Actualidad' }}
+              {% else %}
+                Todo el Histórico
+              {% endif %}
+            </strong>
+          </div>
+          <div class="text-[11px] text-slate-400 mt-0.5">
+            Emitido: {{ generated_at }}
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Tarjetas de Resumen Financiero del Período -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        
+        <!-- Total Ventas -->
+        <div class="bg-indigo-50/50 p-5 rounded-2xl border border-indigo-100 flex flex-col justify-between print-card">
+          <span class="text-xs font-bold text-indigo-700 uppercase tracking-wider flex items-center justify-between">
+            <span>Total Ventas Facturadas</span>
+            <i class="fas fa-arrow-trend-up text-indigo-500"></i>
+          </span>
+          <div class="mt-3">
+            <div class="text-xl font-black text-indigo-950 font-mono">{{ metrics.total_sales_cop|format_cop }}</div>
+            <div class="text-[11px] text-indigo-600 mt-1 font-semibold flex items-center space-x-2">
+              <span>{{ metrics.total_sales_usd|format_usd }}</span>
+              <span>•</span>
+              <span>{{ (metrics.total_sales_ves)|format_number }} VES</span>
+            </div>
+          </div>
+          <div class="mt-2 text-[10px] text-indigo-700/80 font-bold border-t border-indigo-100/80 pt-1.5">
+            {{ metrics.sales_count }} facturas de clientes
+          </div>
+        </div>
+
+        <!-- Total Compras Proveedores -->
+        <div class="bg-amber-50/50 p-5 rounded-2xl border border-amber-100 flex flex-col justify-between print-card">
+          <span class="text-xs font-bold text-amber-800 uppercase tracking-wider flex items-center justify-between">
+            <span>Inversión Mercancía (Compras)</span>
+            <i class="fas fa-truck-ramp-box text-amber-600"></i>
+          </span>
+          <div class="mt-3">
+            <div class="text-xl font-black text-amber-950 font-mono">{{ metrics.total_supplies_cop|format_cop }}</div>
+            <div class="text-[11px] text-amber-700 mt-1 font-semibold">
+              Costo directo de aprovisionamiento
+            </div>
+          </div>
+          <div class="mt-2 text-[10px] text-amber-800/80 font-bold border-t border-amber-100/80 pt-1.5">
+            {{ metrics.supplies_count }} facturas de proveedores
+          </div>
+        </div>
+
+        <!-- Balance Neto / Margen Bruto -->
+        <div class="{% if metrics.net_balance_cop >= 0 %}bg-emerald-50/50 border-emerald-100 text-emerald-950{% else %}bg-rose-50/50 border-rose-100 text-rose-950{% endif %} p-5 rounded-2xl border flex flex-col justify-between print-card">
+          <span class="text-xs font-bold uppercase tracking-wider flex items-center justify-between {% if metrics.net_balance_cop >= 0 %}text-emerald-700{% else %}text-rose-700{% endif %}">
+            <span>Balance Comercial Estimado</span>
+            <i class="fas {% if metrics.net_balance_cop >= 0 %}fa-scale-balanced{% else %}fa-triangle-exclamation{% endif %}"></i>
+          </span>
+          <div class="mt-3">
+            <div class="text-xl font-black font-mono {% if metrics.net_balance_cop >= 0 %}text-emerald-700{% else %}text-rose-700{% endif %}">
+              {{ metrics.net_balance_cop|format_cop }}
+            </div>
+            <div class="text-[11px] {% if metrics.net_balance_cop >= 0 %}text-emerald-600{% else %}text-rose-600{% endif %} mt-1 font-semibold">
+              Ventas COP - Inversión COP
+            </div>
+          </div>
+          <div class="mt-2 text-[10px] font-bold border-t border-current/20 pt-1.5 opacity-80">
+            {% if metrics.net_balance_cop >= 0 %}Margen bruto positivo{% else %}Inversión mayor a ventas{% endif %}
+          </div>
+        </div>
+
+        <!-- Estado de Archivo / Cierre -->
+        <div class="bg-slate-50 p-5 rounded-2xl border border-slate-200 flex flex-col justify-between print-card">
+          <span class="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center justify-between">
+            <span>Operaciones Archivadas</span>
+            <i class="fas fa-box-archive text-slate-400"></i>
+          </span>
+          <div class="mt-3">
+            <div class="text-xl font-black text-slate-900 font-mono">{{ metrics.archived_sales_count + metrics.archived_supplies_count }}</div>
+            <div class="text-[11px] text-slate-500 mt-1 font-semibold">
+              Ventas: {{ metrics.archived_sales_count }} • Compras: {{ metrics.archived_supplies_count }}
+            </div>
+          </div>
+          <div class="mt-2 text-[10px] text-slate-400 font-bold border-t border-slate-200 pt-1.5">
+            Cierres contables previos
+          </div>
+        </div>
+
+      </div>
+
+      <!-- 3. TABLA 1: HISTORIAL DE VENTAS -->
+      <section class="space-y-3">
+        <div class="flex items-center justify-between border-b border-slate-200 pb-2">
+          <div class="flex items-center space-x-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-indigo-600"></span>
+            <h3 class="font-extrabold text-slate-900 text-sm sm:text-base uppercase tracking-tight">1. Historial Detallado de Ventas (Clientes)</h3>
+          </div>
+          <span class="text-xs font-bold text-slate-500">{{ sales|length }} registros</span>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs border border-slate-200 rounded-xl overflow-hidden print-table">
+            <thead class="bg-slate-50 text-slate-700 font-bold uppercase tracking-wider text-[10px] border-b border-slate-200">
+              <tr>
+                <th class="py-2.5 px-3">Factura</th>
+                <th class="py-2.5 px-3">Fecha</th>
+                <th class="py-2.5 px-3">Cajero</th>
+                <th class="py-2.5 px-3">Tasas de Operación</th>
+                <th class="py-2.5 px-3">Método</th>
+                <th class="py-2.5 px-3 text-right">Total COP</th>
+                <th class="py-2.5 px-3 text-right">USD</th>
+                <th class="py-2.5 px-3 text-right">VES</th>
+                <th class="py-2.5 px-3 text-center">Estado</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              {% for s in sales %}
+              <tr class="hover:bg-slate-50/80 transition">
+                <td class="py-2 px-3 font-mono font-black">
+                  <button 
+                    type="button" 
+                    onclick="viewSaleDetail({{ s.id }})" 
+                    class="text-indigo-600 hover:text-indigo-800 hover:underline font-black cursor-pointer inline-flex items-center space-x-1 group"
+                    title="Ver desglose detallado de la factura {{ s.invoice_number }}"
+                  >
+                    <span>{{ s.invoice_number }}</span>
+                    <i class="fas fa-arrow-up-right-from-square text-[9px] opacity-0 group-hover:opacity-100 transition-opacity"></i>
+                  </button>
+                </td>
+                <td class="py-2 px-3 text-slate-500 font-mono text-[11px]">{{ s.created_at|format_datetime }}</td>
+                <td class="py-2 px-3 font-semibold text-slate-800">{{ s.cashier_name }}</td>
+                <td class="py-2 px-3 font-mono text-[11px] text-slate-700 whitespace-nowrap">
+                  <span class="inline-flex items-center space-x-1.5 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200">
+                    <span class="text-emerald-700 font-bold">USD: {{ (s.tasa_usd or s.usd_rate)|format_rate }}</span>
+                    <span class="text-slate-300">|</span>
+                    <span class="text-blue-700 font-bold">VES: {{ (s.tasa_ves or s.ves_rate)|format_rate }}</span>
+                  </span>
+                </td>
+                <td class="py-2 px-3">
+                  {% if 'mixto' in (s.payment_method or '')|lower %}
+                  <span 
+                    class="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-purple-100 text-purple-800 border border-purple-200 cursor-help transition hover:bg-purple-200" 
+                    title="{{ s.payment_method }}"
+                  >
+                    <i class="fas fa-coins text-purple-600 text-[9px]"></i>
+                    <span>Pago Mixto</span>
+                  </span>
+                  {% else %}
+                  <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                    {{ s.payment_method }}
+                  </span>
+                  {% endif %}
+                </td>
+                <td class="py-2 px-3 text-right font-black text-slate-900 font-mono">{{ s.total_cop|format_cop }}</td>
+                <td class="py-2 px-3 text-right font-bold text-emerald-700 font-mono">{{ s.total_usd|format_usd }}</td>
+                <td class="py-2 px-3 text-right font-bold text-blue-700 font-mono">{{ s.total_ves|format_ves }}</td>
+                <td class="py-2 px-3 text-center">
+                  {% if s.archivado %}
+                  <span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-slate-100 text-slate-600 border border-slate-200">Archivado</span>
+                  {% else %}
+                  <span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">En Curso</span>
+                  {% endif %}
+                </td>
+              </tr>
+              {% else %}
+              <tr>
+                <td colspan="9" class="py-8 text-center text-slate-400 font-medium">
+                  No se registraron ventas en el período seleccionado.
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+            <tfoot class="bg-slate-50 font-black border-t-2 border-slate-300">
+              <tr>
+                <td colspan="5" class="py-2.5 px-3 text-right uppercase text-[10px] text-slate-600">Total Facturación Ventas:</td>
+                <td class="py-2.5 px-3 text-right text-indigo-700 font-mono text-xs">{{ metrics.total_sales_cop|format_cop }}</td>
+                <td class="py-2.5 px-3 text-right text-emerald-700 font-mono text-xs">{{ metrics.total_sales_usd|format_usd }}</td>
+                <td class="py-2.5 px-3 text-right text-blue-700 font-mono text-xs">{{ metrics.total_sales_ves|format_number }}</td>
+                <td></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </section>
+
+      <!-- 4. TABLA 2: HISTORIAL DE COMPRAS (PROVEEDORES) -->
+      <section class="space-y-3 pt-4">
+        <div class="flex items-center justify-between border-b border-slate-200 pb-2">
+          <div class="flex items-center space-x-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+            <h3 class="font-extrabold text-slate-900 text-sm sm:text-base uppercase tracking-tight">2. Historial de Compras e Ingresos (Proveedores)</h3>
+          </div>
+          <span class="text-xs font-bold text-slate-500">{{ supplies|length }} registros</span>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs border border-slate-200 rounded-xl overflow-hidden print-table">
+            <thead class="bg-slate-50 text-slate-700 font-bold uppercase tracking-wider text-[10px] border-b border-slate-200">
+              <tr>
+                <th class="py-2.5 px-3">Factura Compra</th>
+                <th class="py-2.5 px-3">Fecha</th>
+                <th class="py-2.5 px-3">Proveedor</th>
+                <th class="py-2.5 px-3">Empresa</th>
+                <th class="py-2.5 px-3 text-center">Ítems</th>
+                <th class="py-2.5 px-3 text-right">Inversión (COP)</th>
+                <th class="py-2.5 px-3 text-center">Estado</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              {% for sp in supplies %}
+              <tr class="hover:bg-slate-50/80 transition">
+                <td class="py-2 px-3 font-mono font-black text-amber-700">{{ sp.invoice_number }}</td>
+                <td class="py-2 px-3 text-slate-500 font-mono text-[11px]">{{ sp.created_at|format_datetime }}</td>
+                <td class="py-2 px-3 font-bold text-slate-800">{{ sp.provider_name }}</td>
+                <td class="py-2 px-3 text-slate-500 font-medium">{{ sp.provider_company or 'N/A' }}</td>
+                <td class="py-2 px-3 text-center font-bold text-slate-600">{{ sp.items_count }} productos</td>
+                <td class="py-2 px-3 text-right font-black text-slate-900 font-mono">{{ sp.total_cost|format_cop }}</td>
+                <td class="py-2 px-3 text-center">
+                  {% if sp.archivado %}
+                  <span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-slate-100 text-slate-600 border border-slate-200">Archivado</span>
+                  {% else %}
+                  <span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-50 text-amber-700 border border-amber-200">En Curso</span>
+                  {% endif %}
+                </td>
+              </tr>
+              {% else %}
+              <tr>
+                <td colspan="7" class="py-8 text-center text-slate-400 font-medium">
+                  No se registraron compras a proveedores en el período seleccionado.
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+            <tfoot class="bg-slate-50 font-black border-t-2 border-slate-300">
+              <tr>
+                <td colspan="5" class="py-2.5 px-3 text-right uppercase text-[10px] text-slate-600">Total Inversión Compras:</td>
+                <td class="py-2.5 px-3 text-right text-amber-800 font-mono text-xs">{{ metrics.total_supplies_cop|format_cop }}</td>
+                <td></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </section>
+
+      <!-- 5. Pie de Firma y Auditoría (Visible en Impresión) -->
+      <div class="pt-8 border-t border-slate-200 grid grid-cols-2 gap-8 text-xs text-slate-500 break-inside-avoid">
+        <div class="border-t border-slate-400 pt-2 text-center">
+          <p class="font-bold text-slate-800">Firma Administrador / Gerencia</p>
+          <p class="text-[10px] text-slate-400">Certificación de integridad contable</p>
+        </div>
+        <div class="border-t border-slate-400 pt-2 text-center">
+          <p class="font-bold text-slate-800">Firma Auditor / Contabilidad</p>
+          <p class="text-[10px] text-slate-400">Verificación de arqueo y compras</p>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- ============================================================== -->
+  <!-- MODAL LIGHTBOX: VER DESGLOSE DE FACTURA DE VENTA (NO-PRINT)   -->
+  <!-- ============================================================== -->
+  <div id="view-sale-modal" class="no-print fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full overflow-hidden shadow-2xl animate-fade-in relative max-h-[92vh] flex flex-col">
+      
+      <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/80">
+        <div class="flex items-center space-x-2.5">
+          <div class="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white text-xs">
+            <i class="fas fa-file-invoice"></i>
+          </div>
+          <div>
+            <h3 class="font-extrabold text-slate-900 text-sm sm:text-base">Detalle de Factura de Venta</h3>
+            <p id="view-sale-subtitle" class="text-[11px] text-slate-500">Desglose de productos y pago</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeViewSaleModal()" class="w-8 h-8 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition cursor-pointer">
+          <i class="fas fa-times text-sm"></i>
+        </button>
+      </div>
+
+      <div class="p-4 sm:p-6 overflow-y-auto space-y-4 text-xs flex-1">
+        
+        <!-- Resumen de Datos -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3.5 bg-slate-50 rounded-2xl border border-slate-200">
+          <div>
+            <span class="text-[10px] text-slate-400 font-bold uppercase block">N° Factura:</span>
+            <span id="view-sale-number" class="font-mono font-black text-indigo-700 text-xs">-</span>
+          </div>
+          <div>
+            <span class="text-[10px] text-slate-400 font-bold uppercase block">Fecha y Hora:</span>
+            <span id="view-sale-date" class="font-semibold text-slate-700 text-[11px]">-</span>
+          </div>
+          <div>
+            <span class="text-[10px] text-slate-400 font-bold uppercase block">Cajero:</span>
+            <span id="view-sale-cashier" class="font-bold text-slate-800 text-xs">-</span>
+          </div>
+          <div>
+            <span class="text-[10px] text-slate-400 font-bold uppercase block">Cliente:</span>
+            <span id="view-sale-customer" class="font-bold text-slate-800 text-xs">-</span>
+          </div>
+          <div>
+            <span class="text-[10px] text-slate-400 font-bold uppercase block">Método de Pago:</span>
+            <span id="view-sale-method" class="font-bold text-slate-800 text-xs">-</span>
+          </div>
+          <div>
+            <span class="text-[10px] text-slate-400 font-bold uppercase block">Tasas Aplicadas:</span>
+            <span id="view-sale-rates" class="font-mono font-bold text-slate-700 text-[11px]">-</span>
+          </div>
+        </div>
+
+        <!-- Tabla de Productos Vendidos -->
+        <div>
+          <h4 class="font-bold text-slate-800 mb-1.5 flex items-center space-x-1.5">
+            <i class="fas fa-boxes-stacked text-indigo-600"></i>
+            <span>Productos Vendidos</span>
+          </h4>
+          <div class="border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
+            <table class="w-full text-left text-xs text-slate-600">
+              <thead class="bg-slate-50 text-slate-700 font-bold text-[10px] uppercase border-b border-slate-200">
+                <tr>
+                  <th class="py-2.5 px-3">Producto</th>
+                  <th class="py-2.5 px-3 text-center">Cantidad</th>
+                  <th class="py-2.5 px-3 text-right">Precio Unit. (COP)</th>
+                  <th class="py-2.5 px-3 text-right">Subtotal</th>
+                </tr>
+              </thead>
+              <tbody id="view-sale-items-tbody" class="divide-y divide-slate-100">
+                <!-- Ítems -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Totales Multidivisa -->
+        <div class="grid grid-cols-3 gap-2.5 p-3.5 bg-indigo-50/50 rounded-2xl border border-indigo-100 text-center">
+          <div>
+            <span class="text-[10px] text-slate-500 font-bold uppercase block">Total COP</span>
+            <span id="view-sale-total-cop" class="font-mono font-black text-indigo-950 text-sm">-</span>
+          </div>
+          <div>
+            <span class="text-[10px] text-emerald-600 font-bold uppercase block">Total USD</span>
+            <span id="view-sale-total-usd" class="font-mono font-black text-emerald-700 text-sm">-</span>
+          </div>
+          <div>
+            <span class="text-[10px] text-blue-600 font-bold uppercase block">Total VES</span>
+            <span id="view-sale-total-ves" class="font-mono font-black text-blue-700 text-sm">-</span>
+          </div>
+        </div>
+
+        <!-- Notas / Observaciones -->
+        <div id="view-sale-notes-box" class="p-3 bg-slate-50 rounded-xl border border-slate-200 text-[11px] hidden">
+          <strong class="text-slate-700 block mb-0.5">Observaciones:</strong>
+          <p id="view-sale-notes" class="text-slate-600"></p>
+        </div>
+
+      </div>
+
+      <div class="p-4 bg-slate-50 border-t border-slate-200 flex justify-end">
+        <button type="button" onclick="closeViewSaleModal()" class="px-5 py-2 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-xl text-xs transition cursor-pointer">
+          Cerrar
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    function setPresetRange(type) {
+      const startInput = document.querySelector('input[name="start_date"]');
+      const endInput = document.querySelector('input[name="end_date"]');
+      const now = new Date();
+      
+      const format = (d) => {
+        const year = d.getFullYear();
+        const month = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+      };
+
+      if (type === 'today') {
+        startInput.value = format(now);
+        endInput.value = format(now);
+      } else if (type === 'this_month') {
+        const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
+        startInput.value = format(firstDay);
+        endInput.value = format(now);
+      } else if (type === 'last_month') {
+        const firstDayPrev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+        const lastDayPrev = new Date(now.getFullYear(), now.getMonth(), 0);
+        startInput.value = format(firstDayPrev);
+        endInput.value = format(lastDayPrev);
+      } else if (type === 'this_year') {
+        const firstDayYear = new Date(now.getFullYear(), 0, 1);
+        startInput.value = format(firstDayYear);
+        endInput.value = format(now);
+      }
+    }
+
+    async function viewSaleDetail(saleId) {
+      try {
+        const res = await fetch(`/admin/sale/${saleId}`);
+        if (!res.ok) {
+          alert('No se pudo cargar el detalle de la factura.');
+          return;
+        }
+        const data = await res.json();
+
+        document.getElementById('view-sale-number').textContent = data.invoice_number || `#${data.id}`;
+        document.getElementById('view-sale-subtitle').textContent = `Factura #${data.invoice_number || data.id} de venta`;
+        document.getElementById('view-sale-customer').textContent = (data.customer_name || 'Cliente Promedio') + (data.customer_id ? ` (Doc: ${data.customer_id})` : '');
+        document.getElementById('view-sale-cashier').textContent = data.cashier_name || 'Cajero';
+        document.getElementById('view-sale-date').textContent = data.created_at || 'Reciente';
+        document.getElementById('view-sale-method').textContent = data.payment_method || 'Efectivo';
+        
+        // Totales
+        document.getElementById('view-sale-total-cop').textContent = new Intl.NumberFormat('es-CO').format(data.total_cop || 0) + ' COP';
+        document.getElementById('view-sale-total-usd').textContent = '$' + (Number(data.total_usd) || 0).toFixed(2) + ' USD';
+        document.getElementById('view-sale-total-ves').textContent = new Intl.NumberFormat('es-VE', {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(data.total_ves || 0) + ' VES';
+
+        // Tasas aplicadas
+        const usdRate = data.tasa_usd || data.usd_rate || 0;
+        const vesRate = data.tasa_ves || data.ves_rate || 0;
+        document.getElementById('view-sale-rates').textContent = `USD: ${new Intl.NumberFormat('es-CO').format(usdRate)} | VES: ${Number(vesRate).toFixed(2)}`;
+
+        // Tabla de ítems
+        const tbody = document.getElementById('view-sale-items-tbody');
+        if (data.items && data.items.length > 0) {
+          tbody.innerHTML = data.items.map(it => `
+            <tr class="hover:bg-slate-50 transition">
+              <td class="py-2.5 px-3 font-bold text-slate-800">${it.product_name || 'Producto'}</td>
+              <td class="py-2.5 px-3 text-center font-bold text-slate-700">${it.quantity} unid.</td>
+              <td class="py-2.5 px-3 text-right font-bold text-slate-600">${new Intl.NumberFormat('es-CO').format(it.price_cop || 0)} COP</td>
+              <td class="py-2.5 px-3 text-right font-black text-indigo-700">${new Intl.NumberFormat('es-CO').format(it.subtotal_cop || 0)} COP</td>
+            </tr>
+          `).join('');
+        } else {
+          tbody.innerHTML = `<tr><td colspan="4" class="py-4 text-center text-slate-400">Sin ítems desglosados en esta venta</td></tr>`;
+        }
+
+        // Notas
+        const notesBox = document.getElementById('view-sale-notes-box');
+        const notesEl = document.getElementById('view-sale-notes');
+        if (notesBox && notesEl) {
+          if (data.notes && data.notes.trim() !== '') {
+            notesEl.textContent = data.notes;
+            notesBox.classList.remove('hidden');
+          } else {
+            notesBox.classList.add('hidden');
+          }
+        }
+
+        document.getElementById('view-sale-modal').classList.remove('hidden');
+      } catch (e) {
+        alert('Error al obtener la factura: ' + e.message);
+      }
+    }
+
+    function closeViewSaleModal() {
+      const modal = document.getElementById('view-sale-modal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    window.addEventListener('click', function(e) {
+      const modal = document.getElementById('view-sale-modal');
+      if (modal && e.target === modal) {
+        closeViewSaleModal();
+      }
+    });
+
+    window.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') {
+        closeViewSaleModal();
+      }
+    });
+  </script>
+
+</body>
+</html>
